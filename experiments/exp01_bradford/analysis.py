@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
+from copy import deepcopy
 from numbers import Real
 from statistics import fmean, stdev
 from typing import Any, Literal
@@ -11,6 +12,8 @@ from typing import Any, Literal
 from scipy.stats import linregress, t
 
 from contracts.schemas import AnalysisSummary, ObservationRow, QualityFlag, RunMetadata, ThreeSentences
+
+from .display import DISPLAY_SPEC
 
 
 def _number(value: Any) -> bool:
@@ -148,7 +151,30 @@ def analyze_bradford(rows: list[ObservationRow], metadata: RunMetadata) -> Analy
                 "technical_repeat_id": row.technical_repeat_id, "well_pos": row.well_pos,
                 "stock_conc_mg_ml": None}
                for _, row in unknowns]
-    metrics: dict[str, Any] = {"standard_count": len(standards), "blank_count": len(blanks)}
+    method = metadata.method_version
+    method_name = "BCA" if method in {"BCA", "BCA (規格預留)"} else method
+    supported = method_name == "Bradford"
+    metrics: dict[str, Any] = {
+        "standard_count": len(standards),
+        "blank_count": len(blanks),
+        "display_spec": deepcopy(DISPLAY_SPEC),
+        "analysis_provenance": {
+            "schema_version": 1,
+            "module": "exp01_bradford",
+            "analysis_version": "1.0.0",
+            "method_version": method,
+            "method_support": "supported" if supported else "unsupported",
+            "is_preview": False if supported else None,
+            "scope": "educational" if supported else "not_applicable",
+            "limitations": (
+                "Bradford 教學分析程式僅適用於目前資料支持的分析範圍，不代表該方法已完成全面驗證；"
+                "本次能否估算請查看分析狀態及品質旗標。"
+                if supported else
+                "BCA 尚無經驗證的模型與案例，不套用 Bradford 模型。"
+                if method_name == "BCA" else "此方法沒有可用的分析模型，請核對方法版本。"
+            ),
+        },
+    }
     payload: dict[str, Any] = {"traces": [], "layout": {}, "figures": []}
 
     def finish(calculated: str, evidence: str) -> AnalysisSummary:
@@ -187,9 +213,7 @@ def analyze_bradford(rows: list[ObservationRow], metadata: RunMetadata) -> Analy
             ),
         )
 
-    method = metadata.method_version
     assay = metadata.conditions.get("assay_method")
-    method_name = "BCA" if method in {"BCA", "BCA (規格預留)"} else method
     if assay and assay != method_name:
         issue("METHOD_MISMATCH", "方法版本與定量方法不一致，請核對紀錄。", severity="blocker",
               field="assay_method")

@@ -7,7 +7,12 @@
   </div>
   {% if draft_id %}<div class="section-actions"><button type="submit" class="btn" form="analysis-form" formaction="{{ url_for('workspace.update_draft', exp_id=plugin.exp_id, draft_id=draft_id, action='save') }}" {% if not summary or summary.status == 'error' or not plugin.is_implemented %}disabled{% endif %}>保存目前分析</button><span class="muted">變更條件後須先重新分析。</span></div>
   {% elif is_saved %}
-  <div class="section-actions"><a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='csv') }}">匯出 CSV ↓</a><a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='xlsx') }}">匯出 Excel ↓</a><a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='html') }}">匯出 HTML ↓</a></div><p id="export-message" role="status" aria-live="polite"></p>
+  <div class="section-actions">
+    <div><a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='csv') }}">匯出原始觀測 CSV ↓</a><p class="muted">保留原始欄位，可重新匯入。</p></div>
+    <div>{% if summary and summary.result_table %}<a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='results-csv') }}">匯出分析結果 CSV ↓</a><p class="muted">結果數值與單位對照分欄保存，非原始觀測。</p>{% else %}<button class="btn btn-outline" type="button" disabled>匯出分析結果 CSV ↓</button><p class="muted">此版本沒有已保存的分析結果表。</p>{% endif %}</div>
+    <div><a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='xlsx') }}">匯出完整 Excel 報告 ↓</a><p class="muted">七個工作表，包含原始資料與分析明細。</p></div>
+    <div><a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='html') }}">匯出圖文 HTML 報告 ↓</a><p class="muted">包含可列印摘要與互動圖表。</p></div>
+  </div><p id="export-message" role="status" aria-live="polite"></p>
   <div class="section-rule"></div><h3>從此版本建立重做</h3><p class="muted">將複製資料與條件為新草稿，原版本不會被修改。</p>
   <form method="post" class="redo-form" action="{{ url_for('workspace.redo_run', exp_id=plugin.exp_id, run_id=meta.run_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="field grow"><label for="redo-reason">更動原因</label><input id="redo-reason" name="reason" required placeholder="請說明為何需要重做"></div><button class="btn" type="submit">建立重做草稿 →</button></form>
   {% else %}<p class="muted">先載入或匯入資料並完成分析，再保存版本。</p>{% endif %}

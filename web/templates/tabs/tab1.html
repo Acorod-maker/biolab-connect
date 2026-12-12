@@ -3,7 +3,7 @@
   <div class="principle-block"><span class="overline">一句話原理</span><p>{{ plugin.one_line_principle }}</p></div>
   <div class="detail-grid">
     <div><span class="overline">核心問題</span><p>{{ plugin.core_question }}</p></div>
-    <div><span class="overline">支援方法</span><p>{{ plugin.method_versions | join(' / ') }}</p></div>
+    <div><span class="overline">方法與支援範圍</span><p>{{ plugin.method_versions | join(' / ') }}</p>{% for method, description in plugin.method_descriptions|default({})|dictsort %}<p><strong>{{ method }}</strong>：{{ description }}</p>{% endfor %}</div>
     <div><span class="overline">主要輸入</span><p>{{ plugin.input_summary }}</p></div>
     <div><span class="overline">預期輸出</span><p>{{ plugin.output_summary }}</p></div>
   </div>

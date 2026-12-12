@@ -26,7 +26,8 @@ from flask import Blueprint, abort, current_app, flash, redirect, render_templat
 from contracts.schemas import AnalysisSummary, ObservationRow, QualityFlag, RunMetadata, ThreeSentences
 from core.ai_assistant.engine import build_assistant_response
 from core.ingest.parser import MAX_FILE_BYTES, import_observations
-from core.redo.reports import export_csv, export_html, export_xlsx
+from core.redo.presentation import analysis_presentation, display_context, saved_source_label
+from core.redo.reports import export_csv, export_html, export_results_csv, export_xlsx
 from core.redo.versioning import compare_redo_runs, observation_fingerprint
 from experiments.registry import get_experiment, list_all_experiments
 from web.db import SourceFile, StoredRun, create_redo_draft, get_db_path, get_parent_run, get_run, list_runs_for_experiment, save_run
@@ -175,7 +176,9 @@ def _render(plugin, run, *, draft_id=None, data=None, issues=(), tab=1, initial=
         "workspace.html", plugin=plugin, all_plugins=list_all_experiments(), meta=run.metadata,
         rows=run.observations, rows_data=[row.to_dict() for row in run.observations],
         summary=run.summary.to_dict() if run.summary else None,
-        result_columns=list(dict.fromkeys(key for row in (run.summary.result_table if run.summary else []) for key in row)),
+        analysis_display=analysis_presentation(plugin.exp_id, run.summary),
+        saved_source=saved_source_label(run.metadata, run.source_file is not None),
+        display=display_context(run.summary),
         assistant=assistant, ai_safe=bool(data and data.get("ai_safe")),
         draft_id=draft_id, revision=data.get("revision") if data else None,
         csrf_token=_csrf(), history=history,
@@ -432,6 +435,8 @@ def export_run(exp_id, run_id, kind):
     try:
         if kind == "csv":
             content, mime, extension = export_csv(run), "text/csv", "csv"
+        elif kind == "results-csv":
+            content, mime, extension = export_results_csv(run), "text/csv", "csv"
         elif kind == "xlsx":
             content, mime, extension = export_xlsx(run, parent), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"
         elif kind == "html":
@@ -442,5 +447,10 @@ def export_run(exp_id, run_id, kind):
         current_app.logger.warning("匯出失敗：%s", exc)
         flash(f"無法匯出報告：{exc}", "error")
         return redirect(url_for("workspace.run_view", exp_id=exp_id, run_id=run_id))
+    safe_exp = re.sub(r"[^A-Za-z0-9_-]", "_", exp_id)[:80] or "experiment"
+    safe_run = re.sub(r"[^A-Za-z0-9_-]", "_", run_id)[:80] or "run"
+    created = run.metadata.created_at[:10]
+    date = created if re.fullmatch(r"\d{4}-\d{2}-\d{2}", created) else "undated"
+    label = {"csv": "observations", "results-csv": "results", "xlsx": "report", "html": "report"}[kind]
     return send_file(io.BytesIO(content), mimetype=mime, as_attachment=True,
-                     download_name=f"analysis-{run_id}.{extension}")
+                     download_name=f"biolab-{safe_exp}-{safe_run}-{label}-{date}.{extension}")

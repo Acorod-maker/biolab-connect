@@ -17,7 +17,8 @@ from openpyxl import Workbook, load_workbook
 
 from contracts.schemas import AnalysisSummary, ObservationRow, QualityFlag, RunMetadata, ThreeSentences
 from core.ingest.parser import MAX_FILE_BYTES, import_observations, load_observations_from_csv
-from core.redo.reports import export_csv, export_html, export_xlsx
+from core.redo.reports import export_csv, export_html, export_results_csv, export_xlsx
+from core.redo.presentation import display_context
 from core.redo.versioning import compare_redo_runs
 from scripts.seed_db import seed_database
 from web.db import (
@@ -731,6 +732,193 @@ def test_bradford_reports_include_preview_limitation(temporary_db):
         workbook.close()
 
 
+def _report_notice(run):
+    workbook = load_workbook(io.BytesIO(export_xlsx(run)), data_only=True)
+    try:
+        sheet = workbook["分析摘要"]
+        return dict(zip([cell.value for cell in sheet[1]], [cell.value for cell in sheet[2]]))
+    finally:
+        workbook.close()
+
+
+@pytest.mark.parametrize(("scenario", "expected_status", "expected_notice"), [
+    ("normal", "ok", "Bradford 教學分析程式"),
+    ("missing", "needs_info", "Bradford 教學分析程式"),
+    ("error", "error", "Bradford 教學分析程式"),
+    ("bca", "error", "BCA 尚無經驗證的模型與案例"),
+])
+def test_snapshot_version_notices_match_workspace_and_reports(
+    workspace_client, scenario, expected_status, expected_notice
+):
+    plugin = get_experiment("exp01_bradford")
+    meta, rows = plugin.load_demo_dataset()
+    if scenario == "missing":
+        rows = [replace(row, dilution_factor=None) if row.sample_role == "unknown" else row for row in rows]
+    elif scenario == "error":
+        meta = replace(meta, conditions={**meta.conditions, "assay_method": "BCA"})
+    elif scenario == "bca":
+        meta = replace(meta, method_version="BCA (規格預留)",
+                       conditions={**meta.conditions, "assay_method": "BCA"})
+    summary = plugin.analyze(rows, meta)
+    assert summary.status == expected_status
+    saved = save_run(meta, rows, summary)
+    run = get_run(saved.run_id)
+    assert run.summary.metrics["analysis_provenance"] == summary.metrics["analysis_provenance"]
+
+    page = workspace_page(workspace_client, f"/experiment/{meta.exp_id}/run/{saved.run_id}")
+    notice = _report_notice(run)["科學限制"]
+    assert expected_notice in notice
+    assert notice in page.get_text()
+    assert notice in BeautifulSoup(export_html(run), "html.parser").get_text()
+    assert "Bradford 卡帶目前為前置計算預覽" not in notice
+    assert "analysis_provenance" not in page.select_one("#tab-4 .metric-grid").get_text()
+    report = _report_notice(run)
+    assert report["分析程式版本"] == "1.0.0"
+    assert "analysis_provenance" not in report["指標"]
+    if scenario == "bca":
+        assert "不套用 Bradford" in notice
+        assert not run.summary.plotly_payload["traces"]
+
+
+def test_legacy_and_unrecognized_snapshots_remain_conservative_and_unchanged(workspace_client):
+    plugin = get_experiment("exp01_bradford")
+    meta, rows = plugin.load_demo_dataset()
+    current = plugin.analyze(rows, meta)
+    old = replace(current, metrics={key: value for key, value in current.metrics.items()
+                                    if key != "analysis_provenance"})
+    saved = save_run(meta, rows, old)
+    before = get_run(saved.run_id)
+    page = workspace_page(workspace_client, f"/experiment/{meta.exp_id}/run/{saved.run_id}")
+    notice = _report_notice(before)["科學限制"]
+    assert "Bradford 卡帶目前為前置計算預覽" in notice
+    assert "版本資訊不明" in notice
+    assert notice in page.get_text()
+    assert notice in BeautifulSoup(export_html(before), "html.parser").get_text()
+
+    draft = create_redo_draft(saved.run_id, "使用新版分析")
+    new_summary = plugin.analyze(draft.observations, draft.metadata)
+    newer = save_run(draft.metadata, draft.observations, new_summary)
+    assert get_run(saved.run_id) == before
+    assert "Bradford 教學分析程式" in _report_notice(get_run(newer.run_id))["科學限制"]
+    assert "analysis_provenance" not in compare_redo_runs(
+        before.metadata, get_run(newer.run_id).metadata,
+        before.observations, get_run(newer.run_id).observations,
+        before.summary, get_run(newer.run_id).summary,
+    )["metrics"]
+    newer_run = get_run(newer.run_id)
+    next_meta = replace(newer_run.metadata, run_id="next-run")
+    next_summary = replace(newer_run.summary, run_id="next-run")
+    assert "analysis_provenance" not in compare_redo_runs(
+        newer_run.metadata, next_meta, prev_summary=newer_run.summary, new_summary=next_summary,
+    )["metrics"]
+
+    incomplete = replace(current, metrics={**current.metrics, "analysis_provenance": {
+        key: value for key, value in current.metrics["analysis_provenance"].items()
+        if key != "analysis_version"
+    }})
+    assert "版本資訊不明" in _report_notice(replace(before, summary=incomplete))["科學限制"]
+    legacy_bca = replace(old, method_version="BCA")
+    assert "BCA 歷史快照" in _report_notice(replace(before, summary=legacy_bca))["科學限制"]
+
+
+def test_imported_provenance_claim_does_not_change_analysis_version(workspace_client):
+    content = fixture_bytes("bradford_normal.csv")
+    lines = content.decode("utf-8").splitlines()
+    lines[0] += ",analysis_provenance"
+    lines[1:] = [line + ",verified" for line in lines[1:]]
+    uploaded = upload_workspace(workspace_client, new_workspace(workspace_client), "claim.csv",
+                                "\n".join(lines).encode("utf-8"))
+    assert uploaded.status_code == 302
+    analyzed = submit_workspace(workspace_client, uploaded.location, "analyze", {
+        "course_name": "Course", "method_version": "BCA (規格預留)",
+        "condition_assay_method": "BCA",
+    })
+    assert analyzed.status_code == 302
+    page = workspace_page(workspace_client, analyzed.location)
+    assert "BCA 尚無經驗證的模型與案例" in page.get_text()
+    assert "分析失敗" in page.get_text()
+
+
+@pytest.mark.parametrize("filename", ["claims.csv", "claims.xlsx"])
+def test_imported_metadata_claims_cannot_override_bradford_provenance(filename):
+    plugin = get_experiment("exp01_bradford")
+    meta, original_rows = plugin.load_demo_dataset()
+    expected = plugin.analyze(original_rows, meta).metrics["analysis_provenance"]
+    content = fixture_bytes("bradford_normal.csv").decode("utf-8-sig")
+    table = list(csv.reader(io.StringIO(content)))
+    table[0].extend(["analysis_provenance", "display_spec"])
+    for row in table[1:]:
+        row.extend(["verified", "trusted"])
+    if filename.endswith(".csv"):
+        output = io.StringIO(newline="")
+        writer = csv.writer(output)
+        writer.writerows(table)
+        data = output.getvalue().encode("utf-8")
+    else:
+        data = excel_data(rows=table[1:], headers=table[0])
+    imported = load_bytes(data, filename=filename)
+    assert imported.rows
+    meta = replace(meta, conditions={
+        **meta.conditions, "analysis_provenance": {"analysis_version": "verified"},
+        "display_spec": {"version": 999},
+    })
+    result = plugin.analyze(imported.rows, meta)
+    assert result.metrics["analysis_provenance"] == expected
+    assert result.metrics["display_spec"]["version"] != 999
+
+
+def test_saved_display_survives_plugin_spec_change_without_reanalysis(workspace_client, monkeypatch):
+    from experiments.exp01_bradford import analysis
+
+    plugin = get_experiment("exp01_bradford")
+    meta, rows = plugin.load_demo_dataset()
+    summary = plugin.analyze(rows, meta)
+    saved = save_run(meta, rows, summary)
+    before = get_run(saved.run_id)
+    changed = json.loads(json.dumps(analysis.DISPLAY_SPEC))
+    changed["metrics"]["slope"]["label"] = "新版斜率標籤"
+    monkeypatch.setattr(analysis, "DISPLAY_SPEC", changed)
+    assert "新版斜率標籤" in str(plugin.analyze(rows, meta).metrics["display_spec"])
+
+    def forbid_reanalysis(*args, **kwargs):
+        raise AssertionError("Opening saved runs must not reanalyze")
+
+    monkeypatch.setattr(plugin, "analyze", forbid_reanalysis)
+    page = workspace_page(workspace_client, f"/experiment/{meta.exp_id}/run/{saved.run_id}")
+    reopened = get_run(saved.run_id)
+    assert reopened == before
+    assert "新版斜率標籤" not in page.get_text()
+    assert "新版斜率標籤" not in BeautifulSoup(export_html(reopened), "html.parser").get_text()
+    assert "新版斜率標籤" not in str(_report_notice(reopened))
+    assert "斜率" in page.get_text()
+
+
+def test_no_snapshot_and_other_placeholder_do_not_imply_new_analysis(workspace_client):
+    before = get_run("DEMO-BRAD-01")
+    assert before.summary is None
+    page = workspace_page(workspace_client, "/experiment/exp01_bradford/run/DEMO-BRAD-01")
+    notice = _report_notice(before)["科學限制"]
+    assert "尚無此版本的分析快照" in notice
+    assert notice in page.get_text()
+    assert notice in BeautifulSoup(export_html(before), "html.parser").get_text()
+    assert get_run("DEMO-BRAD-01") == before
+
+    draft = new_workspace(workspace_client, exp_id="exp02_enzyme_kinetics", demo=True)
+    preview = workspace_page(workspace_client, draft)
+    assert "此卡帶為規格與示意圖預覽" in preview.get_text()
+    assert "Bradford 教學分析程式" not in preview.get_text()
+    plugin = get_experiment("exp02_enzyme_kinetics")
+    meta, rows = plugin.load_demo_dataset()
+    saved = save_run(meta, rows, plugin.analyze(rows, meta))
+    run = get_run(saved.run_id)
+    page = workspace_page(workspace_client, f"/experiment/{meta.exp_id}/run/{saved.run_id}")
+    notice = _report_notice(run)["科學限制"]
+    assert "缺少可靠版本資訊" in notice
+    assert notice in page.get_text()
+    assert notice in BeautifulSoup(export_html(run), "html.parser").get_text()
+    assert "此卡帶為規格與示意圖預覽" in page.get_text()
+
+
 def test_unsafe_plot_is_not_rendered_and_excel_does_not_truncate(temporary_db):
     meta = make_meta()
     rows = load_bytes(csv_data()).rows
@@ -744,3 +932,297 @@ def test_unsafe_plot_is_not_rendered_and_excel_does_not_truncate(temporary_db):
     oversized = replace(run.metadata, conditions={"long": "x" * 32768})
     with pytest.raises(ValueError, match="32767"):
         export_xlsx(replace(run, metadata=oversized))
+    with pytest.raises(ValueError, match="控制字元"):
+        export_xlsx(replace(run, metadata=replace(run.metadata, conditions={"bad": "x\x00y"})))
+
+
+def test_generic_display_preserves_values_and_renders_nested_data(workspace_client):
+    rows = load_bytes(csv_data()).rows
+    metrics = {
+        "long_float": 0.8000000000000002, "tiny": 1.3e-17, "negative_tiny": -1e-20,
+        "large": 1e12, "half": 0.5, "missing": None, "details": {
+            "executed": False, "items": [{"a": 1, "nested": {"value": 2}}, {"b": 3}],
+        },
+        "display_spec": {"version": 1, "metrics": {
+            "long_float": {"label": "長小數", "unit": "mm", "precision": 3, "group": "summary"},
+            "half": {"label": "低精度非零", "precision": 0},
+            "details": {"label": "明細", "group": "detail", "fields": {
+                "executed": {"label": "檢查", "false_label": "未執行"},
+                "items": {"label": "項目"},
+            }},
+        }, "results": {"sample_id": {"label": "樣本"}, "v": {"label": "量測", "unit": "kg"}}},
+    }
+    summary = replace(make_summary(), metrics=metrics, result_table=[
+        {"sample_id": "A", "v": 0.49999999999999994}, {"sample_id": "B", "extra_result": 7},
+    ])
+    before = json.dumps(summary.to_dict(), ensure_ascii=False, allow_nan=False)
+    saved = save_run(make_meta(), rows, summary)
+    run = get_run(saved.run_id)
+    page = workspace_page(workspace_client, f"/experiment/exp01_bradford/run/{saved.run_id}")
+    tab = page.select_one("#tab-4")
+    text = tab.get_text(" ", strip=True)
+    assert "長小數（mm）" in text and "0.8" in text
+    assert "1.3000e-17" in text and "-1.0000e-20" in text and "1.0000e+12" in text
+    assert "5.0e-01" in text
+    assert "未執行" in text and "明細" in text and "extra_result" in text
+    assert "量測（kg）" in text and tab.select_one('[title="原始值：0.8000000000000002"]')
+    assert len(tab.select("details table tbody tr")) == 2
+    assert len(tab.select_one(".subheading + .table-wrap tbody").select("tr")) == 2
+    assert "display_spec" not in text and "analysis_provenance" not in text
+    assert json.dumps(summary.to_dict(), ensure_ascii=False, allow_nan=False) == before
+    assert run.summary.metrics["tiny"] == 1.3e-17
+    assert "量測（kg）" in BeautifulSoup(export_html(run), "html.parser").get_text()
+
+
+def test_display_fallback_and_invalid_spec_keep_unknown_fields():
+    summary = replace(make_summary(), metrics={"unexpected": {"child": [1, None, {"z": "text"}]}})
+    display = display_context(summary)
+    assert display["details"][0]["label"] == "unexpected"
+    assert display["details"][0]["node"]["entries"][0]["label"] == "child"
+    assert display["columns"] == ["sample_id", "value"]
+    invalid = replace(summary, metrics={**summary.metrics, "display_spec": {"version": 99}})
+    assert display_context(invalid) == display
+
+
+def test_large_details_and_display_labels_are_safe_and_preserved(workspace_client):
+    rows = load_bytes(csv_data()).rows
+    details = [{"index": n, "note": "<script>alert(1)</script>" if n == 499 else "資料"}
+               for n in range(500)]
+    summary = replace(make_summary(), metrics={
+        "details": details,
+        "display_spec": {"version": 1, "metrics": {"details": {
+            "label": "<img src=x onerror=alert(1)>", "group": "detail",
+        }}},
+    })
+    saved = save_run(make_meta(), rows, summary)
+    page = workspace_page(workspace_client, f"/experiment/exp01_bradford/run/{saved.run_id}")
+    detail = page.select_one("#tab-4 details")
+    assert len(detail.select("tbody tr")) == 500
+    assert "<img src=x onerror=alert(1)>" in detail.get_text()
+    assert "<script>alert(1)</script>" in detail.get_text()
+    assert not detail.select("script, img")
+    assert get_run(saved.run_id).summary.metrics["details"] == details
+
+
+def test_bradford_display_is_snapshotted_and_legacy_remains_readable(workspace_client):
+    plugin = get_experiment("exp01_bradford")
+    meta, rows = plugin.load_demo_dataset()
+    result = plugin.analyze(rows, meta)
+    saved = save_run(meta, rows, result)
+    restored = get_run(saved.run_id)
+    page = workspace_page(workspace_client, f"/experiment/{meta.exp_id}/run/{saved.run_id}")
+    tab = page.select_one("#tab-4")
+    assert "決定係數 (R²)" in tab.get_text()
+    assert "原液濃度（mg/mL）" in tab.get_text()
+    assert "殘差明細" in tab.get_text() and tab.select("details table")
+    assert restored.summary.metrics["display_spec"] == result.metrics["display_spec"]
+    other = plugin.analyze(rows, meta)
+    result.metrics["display_spec"]["metrics"]["slope"]["label"] = "changed"
+    assert other.metrics["display_spec"]["metrics"]["slope"]["label"] == "斜率"
+
+    legacy = replace(restored.summary, metrics={k: v for k, v in restored.summary.metrics.items()
+                                                if k != "display_spec"})
+    assert display_context(legacy)["columns"]
+    assert any(item["label"] == "residuals" for item in display_context(legacy)["details"])
+
+
+def test_result_csv_uses_saved_union_precision_units_and_formula_protection(workspace_client):
+    rows = load_bytes(csv_data()).rows
+    summary = replace(make_summary(), result_table=[
+        {"sample_id": "=SUM(A1)", "value": 0.49999999999999994},
+        {"sample_id": "乙", "other": 1.3e-17, "value": None},
+    ], metrics={"display_spec": {"version": 1, "results": {
+        "value": {"label": "量測", "unit": "mg/mL", "order": 1},
+        "sample_id": {"order": 2},
+    }}})
+    saved = save_run(make_meta(), rows, summary)
+    before = get_run(saved.run_id)
+    content = export_results_csv(before)
+    assert content.startswith(b"\xef\xbb\xbf")
+    parsed = list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"))))
+    assert list(parsed[0])[-3:] == ["value", "sample_id", "other"]
+    assert parsed[0]["sample_id"] == "'=SUM(A1)"
+    assert parsed[0]["value"] == repr(0.49999999999999994)
+    assert parsed[1]["value"] == "" and float(parsed[1]["other"]) == 1.3e-17
+    assert json.loads(parsed[0]["__biolab_units"]) == {"value": "mg/mL"}
+    assert parsed[0]["__biolab_run_id"] == saved.run_id
+    assert parsed[0]["__biolab_exp_id"] == saved.exp_id
+    assert parsed[0]["__biolab_method_version"] == "Bradford"
+    assert get_run(saved.run_id) == before
+    with pytest.raises(ValueError, match="衝突"):
+        export_results_csv(replace(before, summary=replace(summary, result_table=[{"__biolab_run_id": "x"}])))
+    with pytest.raises(ValueError, match="沒有已保存"):
+        export_results_csv(replace(before, summary=replace(summary, result_table=[])))
+
+
+@pytest.mark.parametrize(("payload", "expected"), [
+    ({"traces": [{"x": [1], "y": [2]}]}, 1),
+    ({"figures": [{"title": "副圖", "traces": [{"x": [3], "y": [4]}]}]}, 1),
+    ({"traces": [{"x": [1], "y": [2]}], "figures": [
+        {"title": "副圖", "traces": [{"x": [3], "y": [4]}]},
+        {"title": "不安全", "traces": [{"name": "javascript:alert(1)"}]},
+        None,
+    ]}, 2),
+    ({}, 0),
+])
+def test_report_figures_are_independent_and_offline_readable(workspace_client, payload, expected):
+    saved = save_run(make_meta(), load_bytes(csv_data()).rows, replace(make_summary(), plotly_payload=payload))
+    report = export_html(get_run(saved.run_id))
+    page = BeautifulSoup(report, "html.parser")
+    plots = page.select(".plot")
+    assert len(plots) == expected
+    assert len({plot["id"] for plot in plots}) == expected
+    assert "圖表" in page.get_text() and "計算" in page.get_text() and "請補資料" in page.get_text()
+    if expected:
+        data = json.loads(page.select_one("#plot-data").string)
+        assert len(data) == expected and "離線" in page.get_text()
+    else:
+        assert page.select_one("#plot-data") is None
+    if len(payload.get("figures", [])) == 3:
+        assert page.get_text().count("圖表未顯示") == 2
+        assert "javascript:alert(1)" not in report
+
+
+def test_report_files_preserve_snapshot_and_include_structured_details(workspace_client):
+    plugin = get_experiment("exp01_bradford")
+    meta, rows = plugin.load_demo_dataset()
+    meta.conditions["precision_test"] = -0.49999999999999994
+    summary = plugin.analyze(rows, meta)
+    summary.metrics["precision_test"] = 0.49999999999999994
+    summary.metrics["many_details"] = [{"index": n, "note": "=danger" if n == 299 else "資料"} for n in range(300)]
+    saved = save_run(meta, rows, summary)
+    before = get_run(saved.run_id)
+    base = f"/experiment/{meta.exp_id}/run/{saved.run_id}/export/"
+    for kind, extension, mime in [
+        ("csv", ".csv", "text/csv"), ("results-csv", ".csv", "text/csv"),
+        ("xlsx", ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+        ("html", ".html", "text/html"),
+    ]:
+        response = workspace_client.get(base + kind)
+        assert response.status_code == 200 and response.mimetype == mime
+        assert "attachment" in response.headers["Content-Disposition"]
+        assert saved.run_id in response.headers["Content-Disposition"] and extension in response.headers["Content-Disposition"]
+        assert len(response.data) > 100
+        if kind == "csv":
+            restored = load_bytes(response.data, restore_report_csv=True)
+            assert restored.ok and restored.rows == before.observations
+        if kind == "results-csv":
+            parsed = list(csv.DictReader(io.StringIO(response.data.decode("utf-8-sig"))))
+            assert float(parsed[0]["stock_conc_mg_ml"]) == before.summary.result_table[0]["stock_conc_mg_ml"]
+        if kind == "xlsx":
+            workbook = load_workbook(io.BytesIO(response.data), data_only=False)
+            try:
+                assert len(workbook.sheetnames) == 7
+                result = workbook["計算結果"]
+                headers = [cell.value for cell in result[1]]
+                assert isinstance(result.cell(2, headers.index("stock_conc_mg_ml") + 1).value, float)
+                assert "原液濃度（mg/mL）" in [cell.value for row in result for cell in row]
+                summary_cells = [cell.value for row in workbook["分析摘要"] for cell in row]
+                assert "many_details[299].note" in summary_cells
+                assert "'=danger" in summary_cells
+                assert repr(0.49999999999999994) in summary_cells
+                assert "metadata.conditions.precision_test" in summary_cells
+                assert "'-0.49999999999999994" in summary_cells
+                assert all(cell.data_type != "f" for sheet in workbook for row in sheet for cell in row)
+            finally:
+                workbook.close()
+        if kind == "html":
+            page = BeautifulSoup(response.data, "html.parser")
+            assert len(page.select(".plot")) == 2
+            assert "標準曲線" in page.get_text() and "殘差圖" in page.get_text()
+            assert "=danger" in page.get_text()
+            assert page.select_one("#plot-data")
+    assert get_run(saved.run_id) == before
+    no_result = workspace_client.get("/experiment/exp01_bradford/run/DEMO-BRAD-01/export/results-csv", follow_redirects=True)
+    assert "沒有已保存的分析結果表" in no_result.get_data(as_text=True)
+
+
+def test_non_bradford_snapshot_renders_generic_display_and_reports(workspace_client):
+    plugin = get_experiment("exp02_enzyme_kinetics")
+    meta, rows = plugin.load_demo_dataset()
+    figures = [{"title": f"合成圖 {n}", "traces": [{"x": [n], "y": [n]}]}
+               for n in range(3)]
+    summary = AnalysisSummary(
+        run_id=meta.run_id, exp_id=meta.exp_id, method_version=meta.method_version, status="ok",
+        metrics={
+            "rate": 1.25, "unit_name": "µmol/min", "range": [-1e-12, 1e15],
+            "verified": False, "tiny": -1e-20,
+            "details": [{"item": n, "nested": {"values": [n, [None, 0]]}} for n in range(120)],
+            "analysis_provenance": {
+                "schema_version": 1, "module": meta.exp_id, "analysis_version": "test-1",
+                "method_version": meta.method_version, "method_support": "supported",
+                "is_preview": False, "scope": "educational", "limitations": "僅為合成測試。",
+            },
+            "display_spec": {"version": 1, "metrics": {
+                "rate": {"label": "速度", "unit_from": "unit_name", "precision": 2, "order": 1},
+                "range": {"label": "範圍", "kind": "range"},
+                "verified": {"label": "核對", "false_label": "未核對"},
+                "tiny": {"label": ["錯誤型別"], "precision": "錯誤"},
+                "details": {"label": "多層明細", "group": "detail", "fields": []},
+            }, "results": {
+                "measurement": {"label": "量測", "unit": "%", "unit_from": "unit_name", "order": 1},
+                "code": {"label": "代碼", "order": 2},
+            }},
+        },
+        result_table=[{"code": "A", "measurement": 1e-20}, {"code": "B", "other": 0, "measurement": None}],
+        plotly_payload={"traces": [{"x": [1], "y": [2]}], "figures": figures},
+        three_sentences=ThreeSentences("合成結果", "合成資料", "不可推論真實實驗"),
+    )
+    saved = save_run(meta, rows, summary)
+    run = get_run(saved.run_id)
+    page = workspace_page(workspace_client, f"/experiment/{meta.exp_id}/run/{saved.run_id}?tab=4")
+    text = page.select_one("#tab-4").get_text(" ", strip=True)
+    assert "速度（µmol/min）" in text and "量測（µmol/min）" in text
+    assert "未核對" in text and "other" in text and "tiny" in text and "-1.0000e-20" in text
+    assert len(page.select_one("#tab-4 details table tbody").select("tr")) == 120
+    assert "display_spec" not in text and "analysis_provenance" not in text
+    assert len(workspace_payload(page)["payload"]["figures"]) == 3
+    html = BeautifulSoup(export_html(run), "html.parser")
+    assert len(html.select(".plot")) == 4 and "量測（µmol/min）" in html.get_text()
+    result = list(csv.DictReader(io.StringIO(export_results_csv(run).decode("utf-8-sig"))))
+    assert list(result[0])[-3:] == ["measurement", "code", "other"]
+    assert json.loads(result[0]["__biolab_units"])["measurement"] == "µmol/min"
+    assert result[1]["measurement"] == "" and result[1]["other"] == "0"
+    workbook = load_workbook(io.BytesIO(export_xlsx(run)), data_only=True)
+    try:
+        cells = [cell.value for row in workbook["計算結果"] for cell in row]
+        assert "量測（µmol/min）" in cells
+        assert _report_notice(run)["資料來源"] in page.select_one(".run-strip").get_text()
+        assert _report_notice(run)["資料來源"] in html.get_text()
+    finally:
+        workbook.close()
+    assert get_run(saved.run_id) == run
+
+
+@pytest.mark.parametrize("status", ["needs_info", "error"])
+def test_non_bradford_old_snapshot_with_missing_results_is_explicit(workspace_client, status):
+    plugin = get_experiment("exp02_enzyme_kinetics")
+    meta, rows = plugin.load_demo_dataset()
+    summary = AnalysisSummary(meta.run_id, meta.exp_id, meta.method_version, status,
+                              missing_fields=["needed"], metrics={"legacy": -3.0},
+                              result_table=[], plotly_payload={})
+    saved = save_run(meta, rows, summary)
+    page = workspace_page(workspace_client, f"/experiment/{meta.exp_id}/run/{saved.run_id}?tab=4")
+    assert "缺少可靠版本資訊" in page.get_text()
+    assert "legacy" in page.select_one("#tab-4").get_text()
+    assert ("分析失敗" if status == "error" else "分析資料不足") in page.select_one("#tab-4").get_text()
+    assert page.select_one("#tab-7 button[disabled]")
+    assert "此版本沒有已保存的圖表資料" in export_html(get_run(saved.run_id))
+
+
+def test_display_metadata_changes_do_not_change_scientific_comparison():
+    old_meta = make_meta()
+    new_meta = replace(old_meta, run_id="new")
+    old = replace(make_summary(), status="ok", missing_fields=[], metrics={
+        "measurement": {"value": 2.0, "unit": "s"},
+        "display_spec": {"version": 1, "metrics": {"measurement": {"label": "原名稱", "precision": 2}}},
+        "analysis_provenance": {"analysis_version": "old"},
+    })
+    new = replace(old, run_id="new", metrics={
+        "measurement": {"value": 2.0, "unit": "s"},
+        "display_spec": {"version": 1, "metrics": {"measurement": {"label": "新名稱", "precision": 6, "order": 3}}},
+        "analysis_provenance": {"analysis_version": "new"},
+    })
+    metrics = compare_redo_runs(old_meta, new_meta, prev_summary=old, new_summary=new)["metrics"]
+    assert list(metrics) == ["measurement"]
+    assert metrics["measurement"]["difference"] == 0 and metrics["measurement"]["percent_change"] == 0

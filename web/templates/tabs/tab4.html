@@ -1,16 +1,25 @@
+{% macro render_value(node) %}
+  {% if node.kind == 'scalar' %}<span{% if node.raw is not none %} title="原始值：{{ node.raw }}"{% endif %}>{{ node.text }}</span>
+  {% elif node.kind == 'mapping' %}<dl class="analysis-mapping">{% for entry in node.entries %}<dt>{{ entry.label }}</dt><dd>{{ render_value(entry.node) }}</dd>{% else %}<dd>未提供</dd>{% endfor %}</dl>
+  {% elif node.kind == 'table' %}<div class="table-wrap analysis-detail-table"><table class="data-table"><thead><tr>{% for col in node.columns %}<th>{{ col }}</th>{% endfor %}</tr></thead><tbody>{% for row in node.rows %}<tr>{% for cell in row %}<td>{{ render_value(cell) }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  {% else %}<ul class="analysis-list">{% for item in node['items'] %}<li>{{ render_value(item) }}</li>{% else %}<li>未提供</li>{% endfor %}</ul>{% endif %}
+{% endmacro %}
 <section class="content-panel">
   <div class="content-heading"><div><p class="eyebrow">04 / ANALYSIS</p><h2>圖表與計算</h2><p>圖表與結果表均來自同一份後端分析摘要。</p></div>
     {% if summary %}<span class="badge-neutral">分析狀態：{{ summary.status }}</span>{% endif %}</div>
   {% if summary %}
     {% if summary.status == 'needs_info' %}<div class="notice notice-warning">分析資料不足{% if summary.missing_fields %}，待補：{{ summary.missing_fields | join('、') }}{% endif %}。以下僅顯示卡帶可提供的部分結果。</div>{% elif summary.status == 'error' %}<div class="notice notice-error" role="alert">卡帶回報分析失敗；請查看品質旗標及缺失欄位，勿將下方內容視為成功結果。</div>{% endif %}
-    {% if summary.metrics %}<div class="metric-grid">{% for key, value in summary.metrics.items() %}<div class="metric-item"><span>{{ key }}</span><strong>{{ value if value is not mapping else value|tojson }}</strong></div>{% endfor %}</div>{% endif %}
+    <h3>核心統計摘要</h3><div class="metric-grid">{% for item in display.summary %}<div class="metric-item"><span>{{ item.label }}</span><strong>{{ render_value(item.node) }}</strong>{% if item.description %}<small>{{ item.description }}</small>{% endif %}</div>{% else %}<div class="metric-item">目前沒有可提供的核心摘要。</div>{% endfor %}</div>
     <div class="subheading"><div><h3>互動圖表</h3><p>縮放或移動滑鼠探索數據；點選可追溯的資料點查看原始觀測。</p></div><span class="section-meta">PLOTLY / INTERACTIVE</span></div>
     <div id="plot-container"><div class="loading-state">正在載入圖表…</div></div>
     <p id="plot-message" class="muted" role="status">圖表定位僅使用實驗卡帶明確提供的資料列識別資訊。</p>
-    <div class="subheading"><div><h3>計算結果</h3><p>顯示卡帶輸出的數據，不由瀏覽器重新計算。</p></div></div>
-    {% if summary.result_table %}<div class="table-wrap"><table class="data-table"><thead><tr>{% for col in result_columns %}<th>{{ col }}</th>{% endfor %}</tr></thead><tbody>
-      {% for row in summary.result_table %}<tr>{% for col in result_columns %}<td>{{ row.get(col) if row.get(col) is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
+    <div class="subheading"><div><h3>樣本分析結果表</h3><p>顯示卡帶輸出的數據，不由瀏覽器重新計算；數值提示保留原始精度。</p></div></div>
+    {% if display.rows %}<div class="table-wrap"><table class="data-table"><thead><tr>{% for col in display.columns %}<th>{{ col }}</th>{% endfor %}</tr></thead><tbody>
+      {% for row in display.rows %}<tr>{% for cell in row %}<td>{{ render_value(cell) }}</td>{% endfor %}</tr>{% endfor %}
     </tbody></table></div>{% else %}<div class="empty-state compact-empty">此版本尚無計算結果表。</div>{% endif %}
+    {% if display.details %}<div class="subheading"><div><h3>詳細分析資訊</h3><p>展開查看各項明細；不改變原始計算結果。</p></div></div>
+      {% for item in display.details %}<details class="analysis-detail"><summary>{{ item.label }}</summary>{% if item.description %}<p>{{ item.description }}</p>{% endif %}{{ render_value(item.node) }}</details>{% endfor %}
+    {% endif %}
     <div class="conclusions"><div><span>01</span><strong>算到什麼</strong><p>{{ summary.three_sentences.what_calculated }}</p></div><div><span>02</span><strong>根據什麼</strong><p>{{ summary.three_sentences.based_on_what }}</p></div><div><span>03</span><strong>不能說什麼</strong><p>{{ summary.three_sentences.what_cannot_claim }}</p></div></div>
   {% else %}<div class="empty-state"><strong>尚無此版本的分析快照</strong><p>未保存草稿請先確認條件並執行分析；舊版本不會自動以新版程式覆寫。</p>{% if draft_id %}<button type="button" class="btn btn-outline btn-small" data-go-tab="3">填寫條件</button>{% endif %}</div>{% endif %}
 </section>

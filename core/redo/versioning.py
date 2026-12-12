@@ -10,6 +10,8 @@ from typing import Any
 
 from contracts.schemas import AnalysisSummary, ObservationRow, RunMetadata
 
+from .presentation import RESERVED_METRICS
+
 
 def observation_fingerprint(row: ObservationRow) -> str:
     data = row.to_dict()
@@ -120,7 +122,7 @@ def compare_redo_runs(
                 or prev_summary.method_version != prev_run.method_version
                 or new_summary.method_version != new_run.method_version):
             raise ValueError("分析摘要與版本不一致。")
-        for key in sorted(set(prev_summary.metrics) & set(new_summary.metrics)):
+        for key in sorted((set(prev_summary.metrics) & set(new_summary.metrics)) - RESERVED_METRICS):
             before, before_unit = _metric(prev_summary.metrics[key])
             after, after_unit = _metric(new_summary.metrics[key])
             reason = None

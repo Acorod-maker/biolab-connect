@@ -143,7 +143,11 @@
     try {
       const response = await fetch(link.href);
       const disposition = response.headers.get("Content-Disposition") || "";
-      if (!response.ok || !disposition.toLowerCase().includes("attachment")) throw new Error("export failed");
+      if (!response.ok || !disposition.toLowerCase().includes("attachment")) {
+        const page = new DOMParser().parseFromString(await response.text(), "text/html");
+        const message = page.querySelector(".message-stack .notice-error");
+        throw new Error(message ? message.textContent.trim() : "匯出失敗，請檢查資料庫或稍後重試。");
+      }
       const blob = await response.blob();
       const filename = /filename="?([^";]+)"?/i.exec(disposition);
       const url = URL.createObjectURL(blob);
@@ -154,7 +158,7 @@
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       status.textContent = "已開始下載所選版本的報告。";
     } catch (error) {
-      status.textContent = "匯出失敗，請檢查資料庫或稍後重試。";
+      status.textContent = error.message || "匯出失敗，請檢查資料庫或稍後重試。";
     }
   }));
 
@@ -210,7 +214,7 @@
     const payload = data.payload || {};
     const figures = [];
     if (Array.isArray(payload.traces) && payload.traces.length) figures.push(payload);
-    if (Array.isArray(payload.figures)) figures.push(...payload.figures.filter(f => Array.isArray(f.traces)));
+    if (Array.isArray(payload.figures)) figures.push(...payload.figures);
     plotContainer.replaceChildren();
     if (!figures.length) {
       plotContainer.textContent = "此摘要未提供圖表。";
@@ -218,16 +222,20 @@
       plotContainer.textContent = "圖表載入失敗或目前離線；仍可查看下方結果表與摘要。";
     } else {
       figures.forEach((figure, index) => {
-        if (figure.title) {
+        const title = figure && figure.title;
+        if (title || !(figure && figure.layout && figure.layout.title)) {
           const heading = document.createElement("h4");
-          heading.textContent = figure.title;
+          heading.textContent = typeof title === "string" ? title : (title && title.text) || `圖表 ${index + 1}`;
           plotContainer.appendChild(heading);
         }
         const element = document.createElement("div");
         element.className = "plot-area";
         element.setAttribute("aria-label", `互動圖表 ${index + 1}`);
         plotContainer.appendChild(element);
-        window.Plotly.newPlot(element, figure.traces, figure.layout || {}, {responsive: true, displaylogo: false}).then(() => {
+        Promise.resolve().then(() => {
+          if (!figure || !Array.isArray(figure.traces) || !figure.traces.length) throw new Error("invalid figure");
+          return window.Plotly.newPlot(element, figure.traces, figure.layout || {}, {responsive: true, displaylogo: false});
+        }).then(() => {
           element.on("plotly_click", event => {
             const custom = event.points[0].customdata;
             let indices = [];

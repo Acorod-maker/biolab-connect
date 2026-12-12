@@ -32,6 +32,10 @@ class Exp01BradfordPlugin(BaseExperimentPlugin):
     input_summary = "同方法的空白、標準與未知樣本訊號、標準濃度與稀釋紀錄"
     output_summary = "Bradford 線性教學模型、標準曲線、殘差與濃度表；BCA 待驗證"
     method_versions = ["Bradford", "BCA (規格預留)"]
+    method_descriptions = {
+        "Bradford": "已支援資料範圍內的線性教學分析；不代表方法已完成全面驗證。",
+        "BCA (規格預留)": "尚未支援分析，無已驗證模型；不套用 Bradford 模型。",
+    }
 
     def get_template_columns(self) -> list[dict[str, str]]:
         return [

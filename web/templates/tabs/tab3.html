@@ -1,5 +1,6 @@
 <section class="content-panel">
   <div class="content-heading"><div><p class="eyebrow">03 / CONDITIONS &amp; NOTES</p><h2>條件與紀錄</h2><p>只記錄已確認的條件；未知欄位可留空。</p></div></div>
+  {% if plugin.method_descriptions|default({}) %}<div class="notice notice-info">{% for method, description in plugin.method_descriptions|dictsort %}<div><strong>{{ method }}</strong>：{{ description }}</div>{% endfor %}</div>{% endif %}
   {% if initial %}<div class="notice notice-info">請先載入示範或建立空白草稿。</div>{% elif is_saved %}<div class="notice notice-info">已保存版本為唯讀。如需更改條件，請在「保存與重做」建立新草稿。</div>{% elif not meta.is_synthetic_demo %}<div class="notice notice-warning">使用者匯入資料不會自動套用示範條件，請依實驗紀錄填寫。</div>{% endif %}
   <div class="form-grid">
     <div class="field"><label for="course-name">課程名稱 <span aria-hidden="true">*</span></label><input id="course-name" name="course_name" form="analysis-form" value="{{ meta.course_name }}" {% if not draft_id %}disabled{% endif %} required></div>

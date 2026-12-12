@@ -36,10 +36,11 @@
       </div>
     </div>
     <div class="run-strip"><span>版本 <code>{{ meta.run_id or '尚未建立' }}</code></span><span>組別 <strong>{{ meta.group_id or '待確認' }}</strong></span>
-      <span>來源 <strong>{% if initial or (draft_id and not rows) %}尚未載入{% elif not meta.is_synthetic_demo %}使用者資料{% elif meta.run_id.startswith('DEMO') %}教學示範{% elif source_file %}{{ '合成資料衍生' if meta.parent_run_id else '使用者匯入合成資料' }}{% elif not is_saved and not meta.parent_run_id %}教學示範{% else %}示範衍生{% endif %}</strong></span>
+      <span>來源 <strong>{% if initial or (draft_id and not rows) %}尚未載入{% elif is_saved %}{{ saved_source }}{% elif not meta.is_synthetic_demo %}使用者資料{% elif meta.run_id.startswith('DEMO') %}教學示範{% elif source_file %}{{ '合成資料衍生' if meta.parent_run_id else '使用者匯入合成資料' }}{% elif not meta.parent_run_id %}教學示範{% else %}示範衍生{% endif %}</strong></span>
     </div>
-    {% if not plugin.is_implemented %}<div class="notice notice-info">此卡帶為規格與示意圖預覽，尚未完成實驗專屬分析；不能作為科學結論。</div>
-    {% elif plugin.exp_id == 'exp01_bradford' %}<div class="notice notice-info">Bradford 卡帶目前為前置計算預覽，完整曲線及品質驗證仍待實驗任務完成；結果不可視為正式科學結論。</div>{% endif %}
+    {% if not plugin.is_implemented %}<div class="notice notice-info">此卡帶為規格與示意圖預覽，尚未完成實驗專屬分析；不能作為科學結論。</div>{% endif %}
+    {% if analysis_display.notice %}<div class="notice notice-info">{{ analysis_display.notice }}</div>{% endif %}
+    {% if analysis_display.provenance %}<div class="muted">分析程式版本：{{ analysis_display.provenance.analysis_version }}（快照記錄；分析狀態請見圖表與計算）</div>{% endif %}
     {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="message-stack" aria-live="polite">
       {% for category, message in messages %}<div class="notice notice-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</div>{% endfor %}
     </div>{% endif %}{% endwith %}
