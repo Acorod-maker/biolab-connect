@@ -893,7 +893,24 @@ def test_saved_display_survives_plugin_spec_change_without_reanalysis(workspace_
     assert "斜率" in page.get_text()
 
 
-def test_no_snapshot_and_other_placeholder_do_not_imply_new_analysis(workspace_client):
+def test_no_snapshot_and_other_placeholder_do_not_imply_new_analysis(workspace_client, monkeypatch):
+    from experiments._mock_helper import build_placeholder_demo, build_placeholder_summary
+    from experiments.exp02_enzyme_kinetics import Exp02EnzymeKineticsPlugin
+    import web.routes_workspace as workspace
+
+    class PreviewPlugin(Exp02EnzymeKineticsPlugin):
+        is_implemented = False
+
+        def load_demo_dataset(self):
+            return build_placeholder_demo(self.exp_id, self.method_versions[0])
+
+        def analyze(self, rows, metadata):
+            return build_placeholder_summary(self.exp_id, self.title, metadata.method_version, metadata.run_id)
+
+    preview_plugin = PreviewPlugin()
+    original_get = workspace.get_experiment
+    monkeypatch.setattr(workspace, "get_experiment",
+                        lambda exp_id: preview_plugin if exp_id == preview_plugin.exp_id else original_get(exp_id))
     before = get_run("DEMO-BRAD-01")
     assert before.summary is None
     page = workspace_page(workspace_client, "/experiment/exp01_bradford/run/DEMO-BRAD-01")
@@ -907,7 +924,7 @@ def test_no_snapshot_and_other_placeholder_do_not_imply_new_analysis(workspace_c
     preview = workspace_page(workspace_client, draft)
     assert "此卡帶為規格與示意圖預覽" in preview.get_text()
     assert "Bradford 教學分析程式" not in preview.get_text()
-    plugin = get_experiment("exp02_enzyme_kinetics")
+    plugin = preview_plugin
     meta, rows = plugin.load_demo_dataset()
     saved = save_run(meta, rows, plugin.analyze(rows, meta))
     run = get_run(saved.run_id)

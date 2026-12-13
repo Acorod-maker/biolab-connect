@@ -1,0 +1,45 @@
+"""保存於分析快照的展示設定。"""
+
+DISPLAY_SPEC = {
+    "version": 1,
+    "metrics": {
+        "model": {"label": "分析模型", "order": 10},
+        "input_mode": {"label": "資料來源模式", "order": 20},
+        "vmax": {"label": "最大反應速率估計", "symbol": "Vmax", "unit_from": "rate_unit", "precision": 4, "order": 30},
+        "km": {"label": "米氏常數估計", "symbol": "Km", "unit_from": "substrate_unit", "precision": 4, "order": 40},
+        "model_status": {"label": "模型分析狀態", "order": 50},
+        "valid_rate_count": {"label": "可用初速數", "order": 60},
+        "deviation_check": {"label": "自動偏離檢查狀態", "order": 70},
+        "manual_review_count": {"label": "來源人工標記數", "order": 80},
+        "reliability": {"label": "可靠性提示", "group": "detail"},
+        "rate_unit": {"label": "速率單位", "group": "detail"},
+        "substrate_unit": {"label": "受質濃度單位", "group": "detail"},
+        "interval": {"label": "分析區間（分鐘）", "kind": "range", "group": "detail"},
+        "regressions": {"label": "初速迴歸明細", "group": "detail", "fields": {
+            "sample_id": {"label": "樣本編號"}, "biological_repeat_id": {"label": "生物重複"},
+            "technical_repeat_id": {"label": "技術重複"}, "point_count": {"label": "區間觀測數"},
+            "intercept": {"label": "截距"}, "r_squared": {"label": "決定係數", "symbol": "R²"},
+            "row_indices": {"label": "原始列索引（由 0 起）"},
+            "deviation_check": {"label": "探索性偏離檢查"},
+        }},
+        "repeatability": {"label": "重複性資訊", "group": "detail", "fields": {
+            "sample_id": {"label": "樣本編號"}, "biological_repeat_id": {"label": "生物重複"},
+            "substrate_conc": {"label": "受質濃度"}, "technical_n": {"label": "技術重測數"},
+            "technical_sd": {"label": "技術重測標準差"},
+        }},
+        "biological_n": {"label": "不同生物重複識別數", "group": "detail"},
+    },
+    "results": {
+        "sample_id": {"label": "樣本編號", "order": 10},
+        "biological_repeat_id": {"label": "生物重複", "order": 20},
+        "technical_repeat_id": {"label": "技術重複", "order": 30},
+        "substrate_conc": {"label": "受質濃度", "unit_from": "substrate_unit", "order": 40},
+        "rate_source": {"label": "初速來源", "order": 50},
+        "rate": {"label": "初速", "unit_from": "rate_unit", "precision": 4, "order": 60},
+        "rate_unit": {"label": "初速單位", "order": 70},
+        "point_count": {"label": "區間觀測數", "order": 80},
+        "r_squared": {"label": "線性決定係數", "symbol": "R²", "order": 90},
+        "quality": {"label": "品質狀態", "order": 100},
+        "deviation_check": {"label": "自動偏離檢查狀態", "order": 110},
+    },
+}
