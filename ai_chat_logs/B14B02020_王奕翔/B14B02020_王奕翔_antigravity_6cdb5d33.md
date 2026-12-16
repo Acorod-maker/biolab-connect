@@ -3,7 +3,7 @@
 - **開發工具**：Google Antigravity IDE
 - **對話編號**：`6cdb5d33-7738-4c8c-87a5-67807bf254d8`
 - **起始時間**：2026-12-11T15:02:26Z
-- **匯出時間**：2026-12-16T20:58:34
+- **匯出時間**：2026-12-16T21:06:01
 
 ---
 
@@ -398,3 +398,43 @@ python -m gui.prep_tkinter
 ## 訊息 38｜組員提示詞 (User) (2026-12-16T12:58:20Z)
 
 收工上傳(記得包括4-1的改動)
+
+## 訊息 39｜AI 助理回覆 (Antigravity) (2026-12-16T13:00:05Z)
+
+已完成 **收工上傳**！任務 `4-3` 與 `4-1` 的捲動位置修正已一併安全推送至 GitHub（`main` 分支，commit `4529f27`）：
+
+1. **預覽伺服器**：已關閉暫時的本機預覽伺服器。
+2. **邊界檢查**：僅包含 `4-3`（`web/routes_practice.py`、`web/static/js/voice_note.js`、`web/templates/practice.html`）與 `4-1`（`web/templates/prep.html`）的改動，未觸碰 `contracts/`、他人檔案、`.env` 或 `.db`。
+3. **測試確認**：`python -m unittest tests.test_prep tests.test_exp05 -v` 共 **14 項全數通過**。
+4. **AI 對話紀錄與 Vibe Coding 紀錄**：已更新匯出至 [ai_chat_logs/B14B02020_王奕翔](file:///c:/antigravity/期末前置作業討論/ai_chat_logs/B14B02020_王奕翔) 與 [B14B02020_王奕翔.md](file:///c:/antigravity/期末前置作業討論/vibe_logs/B14B02020_王奕翔.md)。
+5. **Git 推送**：已完成 `commit` → `pull --rebase` → `push origin main`（`1658b7a..4529f27`）。
+
+恭喜你把整個 **大任務四（`4-1`、`4-2`、`4-3`）** 全部收尾完成了！之後要繼續接其他卡時再跟我說一聲即可。
+
+## 訊息 40｜組員提示詞 (User) (2026-12-16T13:02:46Z)
+
+開工同步
+2-1
+
+## 訊息 41｜AI 助理回覆 (Antigravity) (2026-12-16T13:04:34Z)
+
+已完成 **開工同步** 與任務 **`2-1`（跨組「四態可比較性檢查」引擎）**！所有修改皆嚴格限定在 `core/comparability/` 與 `tests/test_comparability.py`。
+
+### 📦 已完成內容
+1. **四態可比較性檢查核心**：[engine.py](file:///c:/antigravity/期末前置作業討論/core/comparability/engine.py) 與 [__init__.py](file:///c:/antigravity/期末前置作業討論/core/comparability/__init__.py)
+   - `check_comparability(run_a, run_b, comparability_keys)`：依嚴格優先順序判定四態，並補齊原空殼遺漏的 `must_match` 檢核、多欄位差異明細（附中文欄位名稱與 `severity`）以及數值／大小寫／空白標準化（如 `595` 與 `"595.0"`、`" BSA "` 與 `"bsa"`）：
+     1. **`incomparable`（不適合比較）**：跨實驗、跨方法（強制阻擋 **Bradford vs BCA** 合併擬合）或 `must_match` 不符（如 PCR 跨凝膠 `gel_id`）。
+     2. **`insufficient_info`（資訊不足）**：一次列出所有缺少的關鍵條件（含 `None`、空字串、`"未填"` 等占位字）。
+     3. **`stratified`（需分層比較）**：同方法但波長、標準品或試劑批次不同，`allow_merge_fit=False`。
+     4. **`comparable`（可直接比較）**：關鍵條件一致，`allow_merge_fit=True`。
+   - **去識別化摘要與批次比對**：實作 `deidentify_run_metadata()`、`build_deidentified_comparison_summary()`（完整移除 `run_id`、`group_id`、`course_name`、學號與操作者姓名，僅留科學條件與比對建議）以及 `check_batch_comparability()`（多組兩兩配對並取最嚴格狀態）。
+2. **單元測試**：[test_comparability.py](file:///c:/antigravity/期末前置作業討論/tests/test_comparability.py)
+   - 已執行 `python -m unittest tests.test_comparability tests.test_prep tests.test_exp05 -v`，**22 項測試全數通過**。
+
+---
+
+`2-1` 屬於純後端核心引擎（沒有獨立網頁），如果你確認沒問題，直接回覆 **「收工上傳」** 即可推送至 GitHub！
+
+## 訊息 42｜組員提示詞 (User) (2026-12-16T13:05:45Z)
+
+收工上傳
