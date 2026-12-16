@@ -214,6 +214,71 @@
       "role": "組員提示詞 (User)",
       "timestamp": "2026-12-16T13:05:45Z",
       "text": "收工上傳"
+    },
+    {
+      "role": "AI 助理回覆 (Antigravity)",
+      "timestamp": "2026-12-16T13:07:10Z",
+      "text": "已完成 **收工上傳**！任務 `2-1` 已安全推送至 GitHub（`main` 分支，commit `79e108a`）：\n\n1. **邊界檢查**：僅修改 `2-1` 獨佔路徑（`core/comparability/` 與 `tests/test_comparability.py`），未觸碰 `contracts/`、他人檔案、`.env` 或 `.db`。\n2. **測試確認**：`python -m unittest tests.test_comparability tests.test_prep tests.test_exp05 -v` 共 **22 項全數通過**。\n3. **AI 對話紀錄與 Vibe Coding 紀錄**：已更新匯出至 [ai_chat_logs/B14B02020_王奕翔](file:///c:/antigravity/期末前置作業討論/ai_chat_logs/B14B02020_王奕翔) 與 [B14B02020_王奕翔.md](file:///c:/antigravity/期末前置作業討論/vibe_logs/B14B02020_王奕翔.md)。\n4. **零衝突 Rebase 與推送**：推送前剛好偵測到隊友有新提交（`e9085ec`），已自動完成 `pull --rebase` 零衝突整合並成功 `push origin main`（`e9085ec..79e108a`）。\n\n你今晚已經一口氣完成並上傳了 **`4-1`、`4-2`、`4-3`、`2-1`** 共 4 張任務卡！如果想繼續看隊友剛推了什麼或再認領下一張，隨時跟我說！"
+    },
+    {
+      "role": "組員提示詞 (User)",
+      "timestamp": "2026-12-16T13:11:22Z",
+      "text": "開工同步\n2-2"
+    },
+    {
+      "role": "AI 助理回覆 (Antigravity)",
+      "timestamp": "2026-12-16T13:15:05Z",
+      "text": "已完成 **開工同步** 與任務 **`2-2`（網頁右側「二合一 AI 小助手」）**！所有修改皆嚴格限定在 `2-2` 的獨佔路徑內。\n\n### 📦 已完成內容\n1. **二合一 AI 小助手引擎**：[engine.py](file:///c:/antigravity/期末前置作業討論/core/ai_assistant/engine.py) 與 [__init__.py](file:///c:/antigravity/期末前置作業討論/core/ai_assistant/__init__.py)\n   - **上半部（按鈕引導排錯）**：依 `AnalysisSummary` 的 `quality_flags` 與 `missing_fields` 自動挑選最相關的規則題，輸出四塊結論（觀察現象、引用證據含 `fixtures/reference_cards.json` 文獻卡片、候選排錯方向、單題「是/否/不知道」追問按鈕），並支援**多輪作答自動推進下一題**。\n   - **下半部（有護欄自由對話）**：有 `GEMINI_API_KEY` 時透過 `requests` 呼叫 Gemini REST API，強制夾帶 `GUARDRAIL_SYSTEM_PROMPT`、結構化證據摘要、已回答紀錄與權威教材證據卡（並附輸出護欄檢查，防範未校準故障機率臆測）；無金鑰或斷網／逾時自動降級「離線規則提示模式」，針對偏離點、缺漏條件、生物／技術重複與器材故障臆測皆有對應規則回覆。\n2. **JSON API 路由**：[routes_api.py](file:///c:/antigravity/期末前置作業討論/web/routes_api.py)\n   - `POST /api/assistant`：支援讀取已保存 `run_id`（無則退回示範資料集）、接收 `current_question_id` 與 `answered_history` 進行多輪排錯與自由對話。\n   - `POST /api/comparability`：同步提供跨組四態可比較性檢查 JSON API（呼叫 `2-1` 引擎，預設輸出去識別化摘要）。\n3. **右側互動面板**：[ai_assistant.html](file:///c:/antigravity/期末前置作業討論/web/templates/partials/ai_assistant.html)\n   - 點擊「是/否/不知道」按鈕後，即時同步更新上半部四塊診斷卡與下一題按鈕、推進紀錄，全部走完後提供「重新開始排錯追問」按鈕；下半部支援快速提問標籤與 Enter 鍵送出。\n4. **單元測試**：[test_ai_assistant.py](file:///c:/antigravity/期末前置作業討論/tests/test_ai_assistant.py)\n   - 已執行 `python -m unittest tests.test_ai_assistant tests.test_comparability tests.test_prep tests.test_exp05 -v`，**28 項測試全數通過**。\n\n---\n\n💡 剛剛開工同步時也看到隊友剛把 `3-7`、`3-8`、`3-9` 都推上去了，所以這張 **`2-2`** 推上去後，全組 **大任務一～四（16 張開發卡）就 100% 全部開發完成**，只剩下期末整合測試與簡報影片（`5-1`、`5-2`）！\n\n確認沒問題的話，直接回覆 **「收工上傳」** 即可推送至 GitHub！"
+    },
+    {
+      "role": "組員提示詞 (User)",
+      "timestamp": "2026-12-16T13:18:57Z",
+      "text": "幫我打開目前的大任務2網頁，我要測試"
+    },
+    {
+      "role": "AI 助理回覆 (Antigravity)",
+      "timestamp": "2026-12-16T13:20:03Z",
+      "text": "已幫你啟動 **大任務二（`2-1` ＋ `2-2`）即時預覽伺服器**（運行於本機網路環境供瀏覽器連線，不改動專案內任何檔案）！\n\n請用瀏覽器開啟：http://127.0.0.1:5051/\n\n### 🧪 推薦測試項目\n1. **中間區塊（`2-1` 四態可比較性檢查引擎）**：\n   - 依序點擊四顆情境按鈕（`可直接比較`、`需分層比較`、`資訊不足`、`不適合比較 Bradford vs BCA`），觀察「允許合併擬合」阻擋狀態、差異明細表與最下方的去識別化條件快照（已移除 `group_id` / `run_id` / 班級個資）。\n2. **右側欄位（`2-2` 二合一 AI 小助手，真實渲染 `ai_assistant.html`）**：\n   - **上半部**：連續點擊「是」「否」「不知道」按鈕，觀察 4 塊診斷卡與下一題追問自動推進（答完 4 題會出現「重新開始排錯追問」）。\n   - **下半部**：點快速提問標籤，或直接打字按 Enter 問 **「是不是吸量管壞掉機率很高？」**、**「為什麼偏離點不能刪？」**，實測科學護欄與離線規則模式！\n\n測完如果有任何想微調的地方直接跟我說，沒問題就回覆 **「收工上傳」**，我會順便關掉預覽伺服器並安全推送至 GitHub！"
+    },
+    {
+      "role": "組員提示詞 (User)",
+      "timestamp": "2026-12-16T13:23:00Z",
+      "text": "頁面上太多字了，請善用收起來的功能，然後按個小箭頭就能跑出完整資訊。例如文獻這種不太重要的，重要且核心的仍要保留，不要收起來"
+    },
+    {
+      "role": "AI 助理回覆 (Antigravity)",
+      "timestamp": "2026-12-16T13:23:27Z",
+      "text": "已優化 [ai_assistant.html](file:///c:/antigravity/期末前置作業討論/web/templates/partials/ai_assistant.html) 的資訊層級，並重新跑完單元測試全數通過！\n\n現在直接在瀏覽器按 **F5 重新整理**（`http://127.0.0.1:5051/`）就能看到清爽版：\n- **核心保持展開（不收合）**：\n  - **觀察現象**\n  - **單題追問**（題目＋「是／否／不知道」按鈕）\n  - **自由提問對話區＋輸入框**\n- **次要詳細資訊預設收合（點小箭頭 `▸` 即可展開）**：\n  - `▸ 候選排錯方向（N 項）`\n  - `▸ 引用證據與參考文獻（N 筆）`\n  - `▸ 快速提問範例（N 題）`\n\n看看這樣的版面舒適度如何？滿意的話回覆 **「收工上傳」**，我就關掉預覽伺服器並安全推送至 GitHub！"
+    },
+    {
+      "role": "組員提示詞 (User)",
+      "timestamp": "2026-12-16T13:25:04Z",
+      "text": "請問這個ai小助手是什麼模型？"
+    },
+    {
+      "role": "AI 助理回覆 (Antigravity)",
+      "timestamp": "2026-12-16T13:25:04Z",
+      "text": "這個「二合一 AI 小助手」有兩種運作模式（定義在 [engine.py](file:///c:/antigravity/期末前置作業討論/core/ai_assistant/engine.py)）：\n\n1. **連線 AI 模式（有設定 `.env` 的 `GEMINI_API_KEY` 時）**：\n   - 透過 `requests` 直接呼叫 **Google Gemini REST API**，預設模型為 **`gemini-2.5-flash`**。\n   - 若之後想換其他 Gemini 模型，只需在根目錄 `.env` 裡修改 `GEMINI_MODEL=` 即可，不用改程式碼。\n2. **離線規則模式（你剛才預覽時看到的狀態）**：\n   - 當本機沒有設定 `GEMINI_API_KEY` 或遇到斷網／逾時，會自動無縫降級成**純 Python 科學規則引擎**（不耗費任何 API 額度，上台簡報也不怕斷網失敗）。\n\n如果確認版面跟功能都沒問題，直接回覆 **「收工上傳」**，我就幫你關掉預覽伺服器並把 **`2-2`** 推上 GitHub！"
+    },
+    {
+      "role": "組員提示詞 (User)",
+      "timestamp": "2026-12-16T13:26:30Z",
+      "text": "@[Quote] 這個好爛，能否換其他免費更高級的？\n所以說他是真的"
+    },
+    {
+      "role": "組員提示詞 (User)",
+      "timestamp": "2026-12-16T13:27:13Z",
+      "text": "@[Quote] 這個好爛，能否換其他免費更高級的？\r\n所以說他是真的有在接網路，而不是一個已經做好的資料庫"
+    },
+    {
+      "role": "AI 助理回覆 (Antigravity)",
+      "timestamp": "2026-12-16T13:27:13Z",
+      "text": "對，**它是真的會連網呼叫雲端大模型，不是死資料庫！**\n\n運作方式是「真連網 AI ＋ 離線雙保險」：\n- 你剛在預覽看到的「離線規則提示模式」，是因為你電腦還沒放 `.env` 金鑰，所以暫時先由本機規則引擎接手。\n- 一旦你在專案根目錄建立 `.env` 並填入 Google AI Studio 免費申請的 `GEMINI_API_KEY=...`，它在你自由提問時就會**即時連網呼叫 Google Gemini API**，把當下算出的實驗數據、品質旗標跟文獻證據一起餵給 AI 即時推理回答！\n\n---\n\n### 🚀 可以換成免費更高級的模型嗎？\n\n**可以！而且我可以幫你做成「自動優先用高階模型 ＋ 撞免費限額自動備援」：**\n- Google AI Studio 免費額度中，最強的推理模型是 **`gemini-2.5-pro`**（邏輯與生化排錯分析比 `2.5-flash` 強很多），只是免費版每分鐘次數上限（RPM）較低。\n- 我可以把 [engine.py](file:///c:/antigravity/期末前置作業討論/core/ai_assistant/engine.py) 改成**三段自動備援**：\n  1. **第一順位**：優先呼叫 **`gemini-2.5-pro`**（也能在 `.env` 透過 `GEMINI_MODEL` 自訂）\n  2. **第二順位**：若 `2.5-pro` 撞到免費限額（HTTP 429）或超時，自動無縫改試 **`gemini-2.5-flash`**\n  3. **第三順位**：沒金鑰或斷網時，才退回「離線規則提示模式」\n- 同時把右上角徽章改成顯示實際使用的模型（例如 `AI 連線護欄模式 · gemini-2.5-pro`），簡報展示時超有說服力！\n\n要我現在就幫你把 `engine.py` 升級成優先 `gemini-2.5-pro`＋自動備援嗎？"
+    },
+    {
+      "role": "組員提示詞 (User)",
+      "timestamp": "2026-12-16T13:28:40Z",
+      "text": "算了沒關係，這部分先不動。\n收工上傳"
     }
   ]
 }

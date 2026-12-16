@@ -1,82 +1,242 @@
-<aside class="ai-panel">
-  <div style="display:flex; justify-content:space-between; align-items:center;">
+<aside class="ai-panel" id="biolab-ai-panel">
+  <style>
+    .ai-fold {
+      margin-top: 8px;
+      border-top: 1px dashed var(--border);
+      padding-top: 7px;
+    }
+    .ai-fold summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.84rem;
+      color: var(--navy);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+    .ai-fold summary::-webkit-details-marker { display: none; }
+    .ai-fold summary::before {
+      content: "▸";
+      display: inline-block;
+      color: var(--teal);
+      transition: transform 0.15s ease;
+    }
+    .ai-fold[open] summary::before {
+      transform: rotate(90deg);
+    }
+    .ai-fold-body {
+      margin-top: 6px;
+      font-size: 0.82rem;
+      color: var(--text);
+    }
+    .ai-fold-body ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+    .ai-fold-body li {
+      margin-bottom: 3px;
+    }
+  </style>
+
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
     <strong>二合一 AI 科學小助手</strong>
     <span id="ai-mode-badge" class="badge-plan">{{ assistant.mode_badge }}</span>
   </div>
 
-  <!-- 上半部：結構化按鈕引導排錯（斷網亦 100% 可用） -->
+  <!-- 上半部：核心現象與單題追問保持展開，詳細證據／文獻與候選方向可點小箭頭展開 -->
   <div class="ai-box">
-    <div><strong>1. 已觀察現象：</strong><span id="ai-phenom">{{ assistant.observed_phenomenon }}</span></div>
-    <div style="margin-top:6px;"><strong>2. 引用證據：</strong>
-      <ul style="margin:4px 0; padding-left:18px;">
-        {% for ev in assistant.evidence_citations %}
-          <li>{{ ev }}</li>
-        {% endfor %}
-      </ul>
+    <div>
+      <strong>觀察現象：</strong>
+      <span id="ai-phenom">{{ assistant.observed_phenomenon }}</span>
     </div>
-    <div><strong>3. 候選排錯方向：</strong>{{ assistant.candidate_causes | join("、") }}</div>
-    {% if assistant.next_question %}
-    <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border);">
-      <strong>4. 單題追問：</strong>
-      <p style="margin:4px 0 8px 0;">{{ assistant.next_question.prompt }}</p>
-      <div style="display:flex; gap:6px;">
-        {% for opt in assistant.next_question.options %}
-          <button type="button" class="btn btn-outline" onclick="sendAssistantAction('{{ opt }}', '')">{{ opt }}</button>
-        {% endfor %}
+
+    <div id="ai-question-box" style="margin-top:10px; padding-top:8px; border-top:1px dashed var(--border);">
+      <strong>單題追問：</strong>
+      {% if assistant.next_question %}
+        <p id="ai-question-prompt" style="margin:4px 0 8px 0;">{{ assistant.next_question.prompt }}</p>
+        <div id="ai-question-options" style="display:flex; flex-wrap:wrap; gap:6px;">
+          {% for opt in assistant.next_question.options %}
+            <button type="button" class="btn btn-outline btn-small" onclick="sendAssistantAction('{{ opt }}', '')">{{ opt }}</button>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p id="ai-question-prompt" style="margin:4px 0 8px 0;">目前無待追問項目，可於下方自由提問。</p>
+        <div id="ai-question-options" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+      {% endif %}
+    </div>
+
+    <details class="ai-fold">
+      <summary id="ai-causes-summary">候選排錯方向（{{ assistant.candidate_causes | length }} 項）</summary>
+      <div class="ai-fold-body">
+        <ul id="ai-causes-list">
+          {% for cause in assistant.candidate_causes %}
+            <li>{{ cause }}</li>
+          {% endfor %}
+        </ul>
       </div>
-    </div>
-    {% endif %}
+    </details>
+
+    <details class="ai-fold">
+      <summary id="ai-evidence-summary">引用證據與參考文獻（{{ assistant.evidence_citations | length }} 筆）</summary>
+      <div class="ai-fold-body">
+        <ul id="ai-evidence-list">
+          {% for ev in assistant.evidence_citations %}
+            <li>{{ ev }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </details>
   </div>
 
   <!-- 下半部：有科學護欄的自由打字問答 -->
   <div>
-    <strong style="font-size:0.88rem;">自由提問（強制帶入當前實驗證據護欄）</strong>
-    <div style="margin:6px 0;">
-      {% for sug in assistant.quick_suggestions %}
-        <span class="chip" onclick="sendAssistantAction('', '{{ sug }}')">{{ sug }}</span>
-      {% endfor %}
-    </div>
-    <div id="ai-chat-log" class="chat-log">歡迎提問！我會根據目前畫面上的客觀計算結果與條件紀錄協助你排查，不會憑空瞎猜器材故障。</div>
+    <strong style="font-size:0.88rem;">自由提問（強制帶入當前證據護欄）</strong>
+    <div id="ai-chat-log" class="chat-log" style="margin-top:6px;">歡迎提問！我會依據目前客觀數據協助排查，缺紀錄會提醒補查，不會瞎猜器材故障。</div>
     <div style="display:flex; gap:6px; margin-top:8px;">
-      <input id="ai-user-input" type="text" placeholder="輸入你的實驗疑問..." style="flex:1; padding:7px;"
-             onkeydown="if(event.key==='Enter') submitChatBox();">
-      <button type="button" class="btn" onclick="submitChatBox()">送出</button>
+      <input
+        id="ai-user-input"
+        type="text"
+        placeholder="輸入實驗疑問（Enter 送出）..."
+        style="flex:1; padding:7px 9px; border:1px solid var(--border); border-radius:6px;"
+        onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitChatBox(); }"
+      >
+      <button type="button" class="btn btn-small" onclick="submitChatBox()">送出</button>
     </div>
+
+    <details class="ai-fold" style="border-top:none; padding-top:4px;">
+      <summary>快速提問範例（{{ assistant.quick_suggestions | length }} 題）</summary>
+      <div id="ai-quick-suggestions" class="ai-fold-body">
+        {% for sug in assistant.quick_suggestions %}
+          <span class="chip" onclick="sendAssistantAction('', '{{ sug }}')">{{ sug }}</span>
+        {% endfor %}
+      </div>
+    </details>
   </div>
 </aside>
 
 <script>
-  async function sendAssistantAction(selectedAnswer, presetMessage) {
-    const logEl = document.getElementById("ai-chat-log");
-    const badgeEl = document.getElementById("ai-mode-badge");
-    const label = selectedAnswer ? `[點擊回答：${selectedAnswer}]` : presetMessage;
-    logEl.textContent += `\n\n你：${label}\n小助手思考中...`;
-    logEl.scrollTop = logEl.scrollHeight;
+  (function () {
+    let currentQuestionId = {{ (assistant.next_question.question_id if assistant.next_question else None) | tojson }};
+    let answeredHistory = [];
+    const expId = {{ plugin.exp_id | tojson }};
+    const runId = {{ (meta.run_id if meta is defined and meta else None) | tojson }};
 
-    try {
-      const resp = await fetch("/api/assistant", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-          exp_id: "{{ plugin.exp_id }}",
-          selected_answer: selectedAnswer || null,
-          user_message: presetMessage || null
-        })
-      });
-      const data = await resp.json();
-      badgeEl.textContent = data.mode_badge || "";
-      logEl.textContent = logEl.textContent.replace(/\n小助手思考中\.\.\.$/, "") + `\n小助手：${data.chat_reply}`;
-      logEl.scrollTop = logEl.scrollHeight;
-    } catch (err) {
-      logEl.textContent += `\n[連線異常，請確認本機伺服器狀態]`;
+    function renderDiagnosticCard(data) {
+      const phenomEl = document.getElementById("ai-phenom");
+      const evListEl = document.getElementById("ai-evidence-list");
+      const evSummaryEl = document.getElementById("ai-evidence-summary");
+      const causesListEl = document.getElementById("ai-causes-list");
+      const causesSummaryEl = document.getElementById("ai-causes-summary");
+      const promptEl = document.getElementById("ai-question-prompt");
+      const optionsEl = document.getElementById("ai-question-options");
+
+      if (phenomEl && data.observed_phenomenon) {
+        phenomEl.textContent = data.observed_phenomenon;
+      }
+      if (evListEl && Array.isArray(data.evidence_citations)) {
+        evListEl.innerHTML = "";
+        data.evidence_citations.forEach(function (ev) {
+          const li = document.createElement("li");
+          li.textContent = ev;
+          evListEl.appendChild(li);
+        });
+        if (evSummaryEl) {
+          evSummaryEl.textContent = `引用證據與參考文獻（${data.evidence_citations.length} 筆）`;
+        }
+      }
+      if (causesListEl && Array.isArray(data.candidate_causes)) {
+        causesListEl.innerHTML = "";
+        data.candidate_causes.forEach(function (c) {
+          const li = document.createElement("li");
+          li.textContent = c;
+          causesListEl.appendChild(li);
+        });
+        if (causesSummaryEl) {
+          causesSummaryEl.textContent = `候選排錯方向（${data.candidate_causes.length} 項）`;
+        }
+      }
+
+      if (promptEl && optionsEl) {
+        optionsEl.innerHTML = "";
+        if (data.next_question && data.next_question.prompt) {
+          currentQuestionId = data.next_question.question_id || null;
+          promptEl.textContent = data.next_question.prompt;
+          (data.next_question.options || ["是", "否", "不知道"]).forEach(function (opt) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-outline btn-small";
+            btn.textContent = opt;
+            btn.addEventListener("click", function () {
+              window.sendAssistantAction(opt, "");
+            });
+            optionsEl.appendChild(btn);
+          });
+        } else {
+          currentQuestionId = null;
+          promptEl.textContent = "本實驗引導排錯題已全部完成！可在下方自由輸入問題，或點此重新檢核。";
+          const resetBtn = document.createElement("button");
+          resetBtn.type = "button";
+          resetBtn.className = "btn btn-outline btn-small";
+          resetBtn.textContent = "重新開始排錯追問";
+          resetBtn.addEventListener("click", function () {
+            answeredHistory = [];
+            currentQuestionId = null;
+            window.sendAssistantAction("", "");
+          });
+          optionsEl.appendChild(resetBtn);
+        }
+      }
     }
-  }
 
-  function submitChatBox() {
-    const input = document.getElementById("ai-user-input");
-    const msg = input.value.trim();
-    if (!msg) return;
-    input.value = "";
-    sendAssistantAction("", msg);
-  }
+    window.sendAssistantAction = async function (selectedAnswer, presetMessage) {
+      const logEl = document.getElementById("ai-chat-log");
+      const badgeEl = document.getElementById("ai-mode-badge");
+      const label = selectedAnswer
+        ? `[點擊回答：${selectedAnswer}]`
+        : (presetMessage || "[重新整理診斷題]");
+
+      logEl.textContent += `\n\n你：${label}\n小助手思考中...`;
+      logEl.scrollTop = logEl.scrollHeight;
+
+      const reqQuestionId = currentQuestionId;
+      if (selectedAnswer && reqQuestionId) {
+        answeredHistory.push({ question_id: reqQuestionId, answer: selectedAnswer });
+      }
+
+      try {
+        const resp = await fetch("/api/assistant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            exp_id: expId,
+            run_id: runId,
+            selected_answer: selectedAnswer || null,
+            current_question_id: reqQuestionId,
+            answered_history: answeredHistory,
+            user_message: presetMessage || null
+          })
+        });
+        const data = await resp.json();
+        if (badgeEl && data.mode_badge) {
+          badgeEl.textContent = data.mode_badge;
+        }
+        renderDiagnosticCard(data);
+        const reply = data.chat_reply || "已更新上方排錯診斷卡。";
+        logEl.textContent = logEl.textContent.replace(/\n小助手思考中\.\.\.$/, "") + `\n小助手：${reply}`;
+        logEl.scrollTop = logEl.scrollHeight;
+      } catch (err) {
+        logEl.textContent = logEl.textContent.replace(/\n小助手思考中\.\.\.$/, "") + `\n[連線異常，請確認本機伺服器狀態]`;
+      }
+    };
+
+    window.submitChatBox = function () {
+      const input = document.getElementById("ai-user-input");
+      const msg = (input.value || "").trim();
+      if (!msg) return;
+      input.value = "";
+      window.sendAssistantAction("", msg);
+    };
+  })();
 </script>

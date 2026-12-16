@@ -2,35 +2,103 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from flask import Blueprint, jsonify, request
 
+from contracts.schemas import AnalysisSummary, RunMetadata
 from core.ai_assistant.engine import build_assistant_response
+from core.comparability.engine import build_deidentified_comparison_summary, check_comparability
 from experiments.registry import get_experiment
 
 bp_api = Blueprint("api", __name__, url_prefix="/api")
+
+
+def _resolve_summary(plugin: Any, run_id: str | None) -> AnalysisSummary:
+    """優先讀取已保存之 run_id 分析摘要，若無則退回示範資料集分析。"""
+    if run_id:
+        try:
+            from web.db import get_run
+
+            stored = get_run(run_id)
+            if stored is not None and stored.metadata.exp_id == plugin.exp_id:
+                if stored.summary is not None:
+                    return stored.summary
+                return plugin.analyze(stored.observations, stored.metadata)
+        except Exception:
+            pass
+
+    demo_meta, demo_rows = plugin.load_demo_dataset()
+    return plugin.analyze(demo_rows, demo_meta)
 
 
 @bp_api.post("/assistant")
 def assistant_interact():
     """
     接收前端右側「二合一 AI 小助手」的按鈕回答 (`selected_answer`) 或自由提問 (`user_message`)，
-    結合當前實驗數據摘要回傳護欄診斷與對話文字。
+    結合當前實驗數據摘要與規則樹，回傳更新後的四塊診斷卡與護欄對話回覆。
     """
     payload = request.get_json(silent=True) or {}
-    exp_id = payload.get("exp_id", "exp01_bradford")
+    exp_id = str(payload.get("exp_id", "exp01_bradford"))
+    run_id = payload.get("run_id")
     selected_answer = payload.get("selected_answer")
+    current_question_id = payload.get("current_question_id")
+    answered_history = payload.get("answered_history")
     user_message = payload.get("user_message")
 
     plugin = get_experiment(exp_id)
     if plugin is None:
         return jsonify({"error": f"未知實驗 ID: {exp_id}"}), 404
 
-    demo_meta, demo_rows = plugin.load_demo_dataset()
-    summary = plugin.analyze(demo_rows, demo_meta)
+    summary = _resolve_summary(plugin, str(run_id) if run_id else None)
+    safe_history = answered_history if isinstance(answered_history, list) else []
+
     resp = build_assistant_response(
         summary=summary,
         diagnostic_rules=plugin.get_diagnostic_rules(),
-        selected_answer=selected_answer,
-        user_message=user_message,
+        selected_answer=str(selected_answer) if selected_answer else None,
+        user_message=str(user_message) if user_message else None,
+        current_question_id=str(current_question_id) if current_question_id else None,
+        answered_history=safe_history,
     )
     return jsonify(resp.to_dict())
+
+
+@bp_api.post("/comparability")
+def comparability_check_api():
+    """
+    跨組四態可比較性檢查 JSON API（呼叫 core.comparability 引擎，預設輸出去識別化摘要）。
+    """
+    payload = request.get_json(silent=True) or {}
+    exp_id = str(payload.get("exp_id", "exp01_bradford"))
+    deidentify = bool(payload.get("deidentify", True))
+
+    plugin = get_experiment(exp_id)
+    if plugin is None:
+        return jsonify({"error": f"未知實驗 ID: {exp_id}"}), 404
+
+    raw_a = payload.get("run_a")
+    raw_b = payload.get("run_b")
+    if not isinstance(raw_a, dict) or not isinstance(raw_b, dict):
+        return jsonify({"error": "請提供 run_a 與 run_b 兩筆實驗條件物件。"}), 400
+
+    run_a = RunMetadata(
+        run_id=str(raw_a.get("run_id", "RUN-A")),
+        exp_id=str(raw_a.get("exp_id", exp_id)),
+        course_name=str(raw_a.get("course_name", "")),
+        group_id=str(raw_a.get("group_id", "")),
+        method_version=str(raw_a.get("method_version", "")),
+        conditions=dict(raw_a.get("conditions", {})),
+    )
+    run_b = RunMetadata(
+        run_id=str(raw_b.get("run_id", "RUN-B")),
+        exp_id=str(raw_b.get("exp_id", exp_id)),
+        course_name=str(raw_b.get("course_name", "")),
+        group_id=str(raw_b.get("group_id", "")),
+        method_version=str(raw_b.get("method_version", "")),
+        conditions=dict(raw_b.get("conditions", {})),
+    )
+    keys = plugin.get_comparability_keys()
+    if deidentify:
+        return jsonify(build_deidentified_comparison_summary(run_a, run_b, keys))
+    return jsonify(check_comparability(run_a, run_b, keys).to_dict())

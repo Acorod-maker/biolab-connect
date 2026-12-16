@@ -1,29 +1,228 @@
 """
-網頁右側「二合一 AI 小助手」引擎空殼 (core/ai_assistant/engine.py)
+網頁右側「二合一 AI 小助手」引擎 (core/ai_assistant/engine.py)
 對應任務卡：TASKS.md -> 2-2
 
 設計架構：
-1. 上半部（按鈕引導排錯）：由 Python 算出的 AnalysisSummary 與實驗規則樹產出四塊診斷結論 +「是/否/不知道」單題按鈕。
-2. 下半部（有科學護欄的自由對話）：若本機 .env 設有 GEMINI_API_KEY，透過 requests 呼叫 Gemini REST API，
-   並強制注入當前實驗數據摘要與科學紅線 System Prompt；若無金鑰或斷網，自動降級為「離線規則提示模式」。
+1. 上半部（按鈕引導排錯）：
+   讀取 Python 計算出的 AnalysisSummary 與實驗診斷規則樹，自動優先匹配相關異常旗標，
+   輸出四塊結構化結論（觀察現象、引用證據、候選原因、單題「是/否/不知道」按鈕追問），
+   並支援多輪追問推進，離線亦 100% 運作。
+2. 下半部（有科學護欄的自由對話）：
+   若本機 .env 設有 GEMINI_API_KEY，透過 `requests` 呼叫 Google Gemini REST API，
+   強制夾帶當前 AnalysisSummary 結構化證據、權威教材證據卡與科學護欄 System Prompt；
+   若無金鑰或斷網／逾時，自動無縫降級為「離線規則提示模式」。
 """
 
 from __future__ import annotations
 
+import json
 import os
+import re
+from pathlib import Path
 from typing import Any
 
 import requests
 
 from contracts.schemas import AnalysisSummary, AssistantResponse, DiagnosticQuestion
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
+REFERENCE_CARDS_PATH = ROOT_DIR / "fixtures" / "reference_cards.json"
+
 GUARDRAIL_SYSTEM_PROMPT = """你是 BioLab Connect 生化實驗學習平台的科學助教小助手。
 請嚴格遵守以下科學護欄：
-1. 只能根據系統提供的「當前實驗結構化證據摘要」與標準生化原理回答。
-2. 缺少操作紀錄或重複數據時，請明確提醒學生補查紀錄，絕對不可瞎猜「吸量管壞掉」或捏造未校準的錯誤百分比機率。
-3. 不替學生的實驗貼上「失敗」標籤，也不建議學生為了讓 R² 變漂亮而刪除偏離點。
-4. 回答請精簡、有條理（150 字以內為佳）。
+1. 只能根據系統提供的「當前實驗結構化證據摘要」、「權威教材證據卡」與標準生化原理回答，禁止捏造未出現的數值。
+2. 缺少操作紀錄、關鍵條件或重複數據時，必須明確提醒學生補查紀錄，絕對不可瞎猜「儀器壞掉／吸量管故障」或捏造未校準的錯誤百分比機率（例如「80% 是儀器問題」）。
+3. 絕不建議學生為了讓 R² 變漂亮而自動刪除偏離點；異常點必須保留並標記查因。
+4. 嚴格區分獨立生物重複與技術重測，絕不將技術重測混充為獨立樣本數 n。
+5. 語氣客觀友善，不替學生貼上「失敗」標籤；回答精簡有條理（180 字以內為佳）。
 """
+
+# 旗標代碼與診斷規則關鍵字之對應提示，用來優先挑出最切題的第一題
+_FLAG_KEYWORD_HINTS: dict[str, tuple[str, ...]] = {
+    "OUTLIER": ("偏離", "異常", "殘差", "標準品"),
+    "DILUTION": ("稀釋", "倍數", "濁度"),
+    "NTC": ("NTC", "無模板", "污染"),
+    "POS_CTRL": ("陽性對照", "無條帶", "No Band"),
+    "PRIMER_DIMER": ("Primer-Dimer", "引子二聚體", "100 bp"),
+    "SATURAT": ("過曝", "飽和", "範圍"),
+    "EXTRAPOLAT": ("範圍", "外插", "上限"),
+    "UNSATURATED": ("飽和", "Km", "受質"),
+    "REPLICATE": ("重複", "生物重複", "技術重複"),
+    "BLANK": ("空白", "歸零"),
+}
+
+_DEFAULT_RULE: dict[str, Any] = {
+    "question_id": "Q-DEFAULT",
+    "phenomenon": "已完成基本數據計算，建議依序核對空白對照、稀釋倍數與重複測量紀錄。",
+    "causes": ["操作條件或稀釋紀錄待確認", "標準品與樣本基質差異", "技術重複與生物重複區分待核對"],
+    "prompt": "請問本次實驗的空白組與重複量測皆為同一批試劑與同次操作下完成嗎？",
+}
+
+
+def _load_reference_cards_for_exp(exp_id: str) -> list[dict[str, Any]]:
+    """安全讀取 fixtures/reference_cards.json 中與該實驗相關的證據卡。"""
+    if not REFERENCE_CARDS_PATH.exists():
+        return []
+    try:
+        cards = json.loads(REFERENCE_CARDS_PATH.read_text(encoding="utf-8"))
+        matched = [c for c in cards if isinstance(c, dict) and c.get("exp_id") == exp_id]
+        if not matched:
+            matched = [c for c in cards if isinstance(c, dict) and c.get("exp_id") == "general"]
+        return matched[:2]
+    except Exception:
+        return []
+
+
+def _select_rule_for_state(
+    summary: AnalysisSummary,
+    rules: list[dict[str, Any]],
+    current_question_id: str | None = None,
+    selected_answer: str | None = None,
+    answered_history: list[dict[str, str]] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any] | None, int]:
+    """
+    選出「目前正在顯示/剛回答的規則」與「下一題追問規則」。
+    回傳：(active_rule_for_card, next_rule_or_none, total_rules)
+    """
+    if not rules:
+        return _DEFAULT_RULE, _DEFAULT_RULE, 1
+
+    answered_ids = {
+        str(item.get("question_id"))
+        for item in (answered_history or [])
+        if isinstance(item, dict) and item.get("question_id")
+    }
+    if current_question_id and selected_answer:
+        answered_ids.add(current_question_id)
+
+    # 若剛回答某一題，先定位該題並推進到下一題尚未回答的規則
+    if current_question_id and selected_answer:
+        idx_map = {str(r.get("question_id", f"Q-{i+1}")): i for i, r in enumerate(rules)}
+        cur_idx = idx_map.get(current_question_id, 0)
+        cur_rule = rules[cur_idx]
+
+        # 依序尋找下一題尚未回答的規則
+        next_rule = None
+        for offset in range(1, len(rules) + 1):
+            candidate = rules[(cur_idx + offset) % len(rules)]
+            cid = str(candidate.get("question_id", f"Q-{((cur_idx + offset) % len(rules)) + 1}"))
+            if cid not in answered_ids:
+                next_rule = candidate
+                break
+
+        display_rule = next_rule if next_rule is not None else cur_rule
+        return display_rule, next_rule, len(rules)
+
+    # 初始狀態：若未指定題號，優先依 quality_flags 與 missing_fields 挑選最相關的規則
+    flag_text = " ".join(
+        [*(f.code for f in summary.quality_flags), *(f.message for f in summary.quality_flags), *summary.missing_fields]
+    ).upper()
+
+    best_rule = rules[0]
+    best_score = -1
+    for rule in rules:
+        blob = " ".join(
+            [
+                str(rule.get("phenomenon", "")),
+                str(rule.get("prompt", "")),
+                " ".join(str(c) for c in rule.get("causes", [])),
+            ]
+        )
+        score = 0
+        for code_key, hints in _FLAG_KEYWORD_HINTS.items():
+            if code_key in flag_text:
+                if any(h.lower() in blob.lower() for h in hints):
+                    score += 2
+        if score > best_score:
+            best_score = score
+            best_rule = rule
+
+    return best_rule, best_rule, len(rules)
+
+
+def _build_evidence_citations(
+    summary: AnalysisSummary,
+    ref_cards: list[dict[str, Any]],
+) -> list[str]:
+    citations: list[str] = []
+
+    if summary.quality_flags:
+        for flag in summary.quality_flags[:4]:
+            prefix = f"[{flag.code}] " if flag.code else ""
+            citations.append(f"{prefix}{flag.message}")
+    else:
+        citations.append(f"分析狀態：{summary.status}（方法：{summary.method_version}，目前無異常旗標）")
+
+    if summary.missing_fields:
+        citations.append(f"缺漏關鍵欄位：{', '.join(summary.missing_fields)}（補齊前不可推論缺漏項目）")
+
+    if summary.three_sentences and summary.three_sentences.based_on_what:
+        citations.append(f"計算依據：{summary.three_sentences.based_on_what}")
+
+    for card in ref_cards:
+        citations.append(f"參考文獻 [{card.get('ref_id', 'REF')}]：{card.get('title', '')}")
+
+    return citations
+
+
+def _build_answer_guidance(
+    selected_answer: str,
+    answered_rule_prompt: str,
+    next_rule: dict[str, Any] | None,
+    summary: AnalysisSummary,
+) -> str:
+    if selected_answer == "不知道":
+        base = (
+            f"已記錄你的回答「不知道」（題目：{answered_rule_prompt}）。"
+            "缺紀錄時不可憑空猜測器材故障或直接刪除數據點，建議先回查原始實驗紀錄本、試劑標籤與配液表。"
+        )
+    elif selected_answer == "否":
+        base = (
+            f"已記錄你的回答「否」（題目：{answered_rule_prompt}）。"
+            "這項條件很可能就是影響本次數據的關鍵線索！建議優先補齊或修正此因子後，透過「保存與重做」建立新版本對照前後差異。"
+        )
+    else:
+        base = (
+            f"已記錄你的回答「{selected_answer}」（題目：{answered_rule_prompt}）。"
+            "此項目已初步核對，我們可縮小排查範圍並繼續檢查下一個關鍵實驗因子。"
+        )
+
+    if summary.missing_fields:
+        base += f"（同時提醒：目前仍缺漏 {', '.join(summary.missing_fields)}。）"
+
+    if next_rule is not None:
+        base += f"\n下一題追問：{next_rule.get('prompt', '')}"
+    else:
+        base += "\n本實驗預設排錯檢核題已全部走完！你也可以在下方自由輸入具體疑問，我會依當前數據證據協助整理。"
+
+    return base
+
+
+def _build_quick_suggestions(summary: AnalysisSummary) -> list[str]:
+    suggestions = [
+        "為什麼偏離點不能直接刪掉？",
+        "技術重複跟生物重複差在哪？",
+    ]
+    if summary.missing_fields:
+        suggestions.insert(0, "目前缺少哪些欄位會影響結果與比較？")
+    else:
+        suggestions.append("目前缺少哪些條件會影響跨組比較？")
+    if summary.quality_flags:
+        suggestions.append("這些品質旗標建議我下一步重做什麼？")
+    return suggestions[:4]
+
+
+def _enforce_output_guardrail(reply: str) -> str:
+    """檢查 LLM 回覆是否意外出現未校準機率臆測，若有則附加科學護欄提醒。"""
+    has_uncalibrated_prob = bool(
+        re.search(r"\b\d{1,3}\s*%\s*(?:機率|可能|是儀器|是吸量管|故障)", reply)
+    )
+    if has_uncalibrated_prob:
+        return (
+            reply
+            + "\n\n【科學護欄提醒】上述百分比並非經過校準的統計機率，實際成因仍須依原始操作紀錄與對照組數據驗證。"
+        )
+    return reply
 
 
 def build_assistant_response(
@@ -31,70 +230,97 @@ def build_assistant_response(
     diagnostic_rules: list[dict[str, Any]],
     selected_answer: str | None = None,
     user_message: str | None = None,
+    *,
+    current_question_id: str | None = None,
+    answered_history: list[dict[str, str]] | None = None,
 ) -> AssistantResponse:
     """
-    產出二合一 AI 小助手的標準回應（空殼基底版，已內建離線降級保護）。
-    TODO(任務 2-2): 深化多輪追問狀態推進（依學生回答「是/否/不知道」切換下一題）與證據卡引用。
+    產出二合一 AI 小助手的標準回應：
+    - 上半部：依 AnalysisSummary 與規則樹輸出四塊診斷卡＋單題「是/否/不知道」追問（支援多輪推進）。
+    - 下半部：有科學護欄的自由問答（有 GEMINI_API_KEY 時走 Gemini REST API，無金鑰或斷網自動降級離線規則模式）。
     """
-    first_rule = diagnostic_rules[0] if diagnostic_rules else {
-        "question_id": "Q-DEFAULT",
-        "phenomenon": "已完成基本數據讀取，可進一步核對空白組與重複測量紀錄。",
-        "causes": ["配製稀釋紀錄待確認", "標準品與樣本基質差異"],
-        "prompt": "請問本次標準品是獨立配製還是連續稀釋？",
-    }
+    rules = list(diagnostic_rules or [])
+    ref_cards = _load_reference_cards_for_exp(summary.exp_id)
 
-    evidence_list = [f.message for f in summary.quality_flags] or [
-        f"分析狀態：{summary.status}（方法：{summary.method_version}）"
-    ]
-    if summary.missing_fields:
-        evidence_list.append(f"缺漏欄位：{', '.join(summary.missing_fields)}")
+    # 記錄剛剛回答的是哪一題（供回覆說明使用）
+    answered_prompt = ""
+    if current_question_id and rules:
+        matched = next((r for r in rules if str(r.get("question_id")) == current_question_id), None)
+        if matched:
+            answered_prompt = str(matched.get("prompt", ""))
+    elif rules:
+        answered_prompt = str(rules[0].get("prompt", ""))
 
-    next_q = DiagnosticQuestion(
-        question_id=first_rule.get("question_id", "Q-01"),
-        prompt=first_rule.get("prompt", "是否有同次空白與重複讀值紀錄？"),
-        options=["是", "否", "不知道"],
+    display_rule, next_rule, _ = _select_rule_for_state(
+        summary=summary,
+        rules=rules,
+        current_question_id=current_question_id,
+        selected_answer=selected_answer,
+        answered_history=answered_history,
     )
 
+    evidence_list = _build_evidence_citations(summary, ref_cards)
+
+    next_q: DiagnosticQuestion | None = None
+    if next_rule is not None:
+        next_q = DiagnosticQuestion(
+            question_id=str(next_rule.get("question_id", "Q-01")),
+            prompt=str(next_rule.get("prompt", "是否有同次空白與重複讀值紀錄？")),
+            options=["是", "否", "不知道"],
+        )
+
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
     mode: str = "offline_rules"
     mode_badge = "離線規則提示模式（免 API 保護中）"
     chat_reply = ""
 
     if selected_answer:
-        chat_reply = (
-            f"已記錄你的回答「{selected_answer}」。"
-            + ("建議優先補查配製紀錄與原始標籤，暫不排除任何數據點。" if selected_answer == "不知道" else "請對照上方證據繼續核對空白與稀釋倍數。")
+        chat_reply = _build_answer_guidance(
+            selected_answer=selected_answer,
+            answered_rule_prompt=answered_prompt or "排錯檢核題",
+            next_rule=next_rule,
+            summary=summary,
         )
 
     if user_message and user_message.strip():
+        cleaned_msg = user_message.strip()
         if api_key:
-            llm_text = _call_gemini_rest_api(api_key, model_name, summary, user_message.strip())
+            llm_text = _call_gemini_rest_api(
+                api_key=api_key,
+                model_name=model_name,
+                summary=summary,
+                user_message=cleaned_msg,
+                ref_cards=ref_cards,
+                answered_history=answered_history,
+            )
             if llm_text:
                 mode = "online_llm"
                 mode_badge = "AI 連線護欄模式"
-                chat_reply = llm_text
+                chat_reply = _enforce_output_guardrail(llm_text)
             else:
-                chat_reply = _offline_fallback_reply(summary, user_message.strip())
+                mode = "offline_rules"
+                mode_badge = "離線規則提示模式（連線逾時自動降級）"
+                chat_reply = _offline_fallback_reply(summary, cleaned_msg, ref_cards)
         else:
-            chat_reply = _offline_fallback_reply(summary, user_message.strip())
+            chat_reply = _offline_fallback_reply(summary, cleaned_msg, ref_cards)
     elif api_key:
         mode = "online_llm"
         mode_badge = "AI 連線護欄模式"
 
+    phenomenon = str(display_rule.get("phenomenon", "請檢視圖表與殘差分布。"))
+    if summary.quality_flags and not selected_answer:
+        phenomenon = f"{summary.quality_flags[0].message}（{phenomenon}）"
+
     return AssistantResponse(
         mode=mode,  # type: ignore[arg-type]
         mode_badge=mode_badge,
-        observed_phenomenon=first_rule.get("phenomenon", "請檢視圖表與殘差分布。"),
+        observed_phenomenon=phenomenon,
         evidence_citations=evidence_list,
-        candidate_causes=first_rule.get("causes", ["操作條件未完整記錄"]),
+        candidate_causes=list(display_rule.get("causes", ["操作條件未完整記錄"])),
         next_question=next_q,
         chat_reply=chat_reply,
-        quick_suggestions=[
-            "為什麼偏離點不能直接刪掉？",
-            "目前缺少哪些條件會影響比較？",
-            "技術重複跟生物重複差在哪？",
-        ],
+        quick_suggestions=_build_quick_suggestions(summary),
     )
 
 
@@ -103,16 +329,33 @@ def _call_gemini_rest_api(
     model_name: str,
     summary: AnalysisSummary,
     user_message: str,
+    ref_cards: list[dict[str, Any]] | None = None,
+    answered_history: list[dict[str, str]] | None = None,
 ) -> str | None:
     """透過 requests 直接呼叫 Gemini REST API（失敗或斷網時安全回傳 None 觸發離線降級）。"""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+
+    refs_text = "\n".join(
+        f"- [{c.get('ref_id')}] {c.get('title')}: {' '.join(c.get('key_points', []))}"
+        for c in (ref_cards or [])
+    ) or "（無額外教材卡片）"
+
+    history_text = "\n".join(
+        f"- {h.get('question_id')}: 回答「{h.get('answer')}」"
+        for h in (answered_history or [])
+        if isinstance(h, dict)
+    ) or "（尚未點選排錯按鈕）"
+
     context_text = (
-        f"【當前實驗證據摘要】\n"
-        f"- 實驗 ID: {summary.exp_id} ({summary.method_version})\n"
-        f"- 狀態: {summary.status}, 缺漏欄位: {summary.missing_fields}\n"
+        f"【當前實驗結構化證據摘要】\n"
+        f"- 實驗 ID: {summary.exp_id}（方法：{summary.method_version}）\n"
+        f"- 分析狀態: {summary.status}\n"
+        f"- 缺漏欄位: {summary.missing_fields}\n"
         f"- 品質旗標: {[f.to_dict() for f in summary.quality_flags]}\n"
         f"- 關鍵指標: {summary.metrics}\n"
         f"- 三句話結論: {summary.three_sentences.to_dict()}\n\n"
+        f"【已完成的引導排錯回答】\n{history_text}\n\n"
+        f"【對應權威教材證據卡】\n{refs_text}\n\n"
         f"【學生提問】\n{user_message}"
     )
     payload = {
@@ -129,11 +372,56 @@ def _call_gemini_rest_api(
         return None
 
 
-def _offline_fallback_reply(summary: AnalysisSummary, user_message: str) -> str:
-    """無 API Key 或斷網時的科學規則保底回覆。"""
-    flags_txt = "；".join(f.message for f in summary.quality_flags) or "目前無明顯超標旗標"
+def _offline_fallback_reply(
+    summary: AnalysisSummary,
+    user_message: str,
+    ref_cards: list[dict[str, Any]] | None = None,
+) -> str:
+    """無 API Key 或斷網時的科學規則保底回覆（依據當前 AnalysisSummary 客製回應）。"""
+    msg = user_message.lower()
+    flags_txt = "；".join(f.message for f in summary.quality_flags) or "目前無異常旗標"
+    missing_txt = "、".join(summary.missing_fields) if summary.missing_fields else "無缺漏必填欄位"
+    ref_hint = (
+        f"（可參考文獻 [{ref_cards[0].get('ref_id')}] {ref_cards[0].get('title')}）"
+        if ref_cards
+        else ""
+    )
+
+    if any(k in msg for k in ("壞", "故障", "機率", "百分比", "幾%")):
+        return (
+            f"【離線護欄提示】系統不會在缺乏實證紀錄的情況下猜測「儀器或吸量管損壞」，也不會捏造未校準的錯誤百分比機率。\n"
+            f"依據目前客觀證據（{flags_txt}），建議先核對原始配液紀錄、空白對照與重複測值，確認問題來源後再決定是否重做。{ref_hint}"
+        )
+
+    if any(k in msg for k in ("偏離", "異常", "刪", "r2", "r²", "outlier")):
+        return (
+            f"【離線規則提示】依平台科學紅線，偏離趨勢的數據點必須保留於圖上並標記（OUTLIER_RETAINED），不可為了提高 R² 而自動刪除。\n"
+            f"當前檢核證據：{flags_txt}。請先回查該樣本的移液、混合與稀釋紀錄；若確認操作失誤需重測，請透過「保存與重做」建立新版本保留原始紀錄。{ref_hint}"
+        )
+
+    if any(k in msg for k in ("重複", "生物重複", "技術重複", "樣本數", "n=")):
+        bio_n = summary.metrics.get("biological_n", "請見結果表")
+        return (
+            f"【離線規則提示】獨立生物重複（biological_repeat_id）代表不同獨立樣本，決定統計獨立樣本數 n（目前檢出：{bio_n}）；"
+            f"技術重複（technical_repeat_id）僅為同一樣本重複量測，用於評估量測誤差，絕不可混充為獨立樣本數 n。{ref_hint}"
+        )
+
+    if any(k in msg for k in ("缺", "條件", "比較", "跨組", "bradford", "bca")):
+        return (
+            f"【離線規則提示】跨組比較前必須先核對關鍵條件（方法版本、波長、標準品、試劑批次或凝膠編號）。\n"
+            f"本次分析缺漏欄位：{missing_txt}。跨方法（如 Bradford vs BCA）或不同凝膠不可合併擬合；若缺少關鍵條件，系統會標示「資訊不足」提醒先補填。{ref_hint}"
+        )
+
+    if any(k in msg for k in ("重做", "下一步", "建議", "怎麼辦", "旗標")):
+        return (
+            f"【離線規則提示】依據目前證據（{flags_txt}；缺漏：{missing_txt}），建議下一步：\n"
+            f"1. 先確認上方「單題追問」中的關鍵操作條件；\n"
+            f"2. 缺紀錄請優先補填條件（不要猜測填寫）；\n"
+            f"3. 若需修正點位或重測，請使用「保存與重做」建立新 run_id，以便前後對照差異。{ref_hint}"
+        )
+
     return (
         f"【離線規則提示】針對你的問題「{user_message}」：\n"
-        f"系統檢視當前證據（{flags_txt}）。依平台科學規範，異常點應保留並核對配製紀錄與空白對照，"
-        f"不可為了提高 R² 直接刪除點位；若缺少獨立生物重複，亦不可直接宣稱統計顯著。"
+        f"目前實驗（{summary.exp_id}｜{summary.method_version}）的客觀證據為：{flags_txt}（缺漏欄位：{missing_txt}）。\n"
+        f"請特別注意：{summary.three_sentences.what_cannot_claim}{ref_hint}"
     )
