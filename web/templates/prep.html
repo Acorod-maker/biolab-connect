@@ -286,3 +286,23 @@
   </main>
 </div>
 {% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    const KEY = "biolab_prep_scroll_y";
+    const saved = sessionStorage.getItem(KEY);
+    if (saved !== null) {
+      sessionStorage.removeItem(KEY);
+      const y = parseInt(saved, 10);
+      if (!Number.isNaN(y)) {
+        window.scrollTo({ top: y, behavior: "instant" });
+      }
+    }
+    document.querySelectorAll("form").forEach(function (form) {
+      form.addEventListener("submit", function () {
+        sessionStorage.setItem(KEY, String(window.scrollY));
+      });
+    });
+  })();
+</script>
+{% endblock %}

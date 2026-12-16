@@ -1,16 +1,302 @@
 {% extends "base.html" %}
-{% block title %}去識別化案例練習庫｜BioLab Connect{% endblock %}
+{% block title %}去識別化案例練習庫 ＆ BioPrep-Voice｜BioLab Connect{% endblock %}
 {% block body %}
+<style>
+  .practice-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .case-nav-item {
+    display: block;
+    padding: 9px 10px;
+    margin-bottom: 6px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    text-decoration: none;
+    color: var(--text);
+    font-size: 0.86rem;
+    line-height: 1.4;
+  }
+  .case-nav-item:hover {
+    background: #f1f7f6;
+  }
+  .case-nav-item.active {
+    background: #e6f4f4;
+    border-color: #b7deda;
+    color: var(--teal);
+    font-weight: 700;
+  }
+  .case-nav-sub {
+    display: block;
+    font-size: 0.74rem;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .evidence-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 14px 0 16px;
+  }
+  .evidence-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 0.92rem;
+  }
+  .evidence-option:hover {
+    border-color: #9dcac4;
+    background: #f8fcfb;
+  }
+  .evidence-option.is-correct {
+    border-color: #16a34a;
+    background: #f0fdf4;
+  }
+  .evidence-option.is-wrong {
+    border-color: #dc2626;
+    background: #fef2f2;
+  }
+  .locked-box {
+    margin-top: 16px;
+    padding: 16px;
+    border: 1px dashed #94a3b8;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .verdict-banner {
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin-bottom: 14px;
+    font-weight: 700;
+  }
+  .verdict-perfect { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+  .verdict-partial, .verdict-mixed { background: #fff8e6; color: #92400e; border: 1px solid #fcd34d; }
+  .verdict-needs_review { background: #fef2f2; color: #991b1b; border: 1px solid #fca5a5; }
+  .ref-card-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .ref-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 0.86rem;
+  }
+  .voice-demo-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-top: 10px;
+  }
+  .voice-demo-bar input[type="text"] {
+    flex: 1;
+    min-width: 240px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+</style>
+
 <div class="workbench no-right">
   <aside class="sidebar">
     <a href="{{ url_for('home.index') }}">← 返回首頁目錄</a>
+    <a href="{{ url_for('prep.prep_view') }}">稀釋與 PCR 配液工具</a>
     <a href="{{ url_for('practice.practice_view') }}" class="active">去識別化案例練習庫</a>
-  </aside>
-  <main class="main-area">
-    <div class="card">
-      <h2 style="margin-top:0;">去識別化案例練習庫（選配擴充卡 4-3）</h2>
-      <p>此模組提供標註明確的「教學合成案例」，讓學生先挑選異常證據再查看科學解釋（待任務 4-3 擴充）。</p>
+
+    <div style="margin:14px 0 8px; padding:0 6px; font-size:0.76rem; font-weight:800; color:var(--muted); letter-spacing:0.8px;">
+      教學合成案例（{{ cases|length }} 題）
     </div>
+    {% for item in cases %}
+      <a
+        href="{{ url_for('practice.practice_view', case=item.case_id) }}"
+        class="case-nav-item {% if item.case_id == active_case.case_id %}active{% endif %}"
+      >
+        {{ item.case_id }} · {{ item.title }}
+        <span class="case-nav-sub">{{ item.exp_label }}｜{{ item.difficulty }}</span>
+      </a>
+    {% endfor %}
+  </aside>
+
+  <main id="main-content" class="main-area">
+    <div class="eyebrow"><span class="eyebrow-dot"></span>EVIDENCE FIRST · 案例練習庫</div>
+    <h2>去識別化案例練習庫 ＆ BioPrep-Voice 語音紀錄</h2>
+    <p class="muted" style="margin-bottom:16px;">
+      所有練習題皆為明確標註之<strong>去識別化教學合成案例</strong>（不含真實學生或組別個資）。請遵循「先選關鍵證據、再解鎖科學解析」流程練習實驗判讀。
+    </p>
+
+    <!-- 案例主卡片 -->
+    <section class="card" style="margin-bottom:18px;">
+      <div class="practice-meta">
+        <span class="badge-open">{{ active_case.case_id }}</span>
+        <span class="badge-neutral">{{ active_case.exp_label }}</span>
+        <span class="badge-neutral">難度：{{ active_case.difficulty }}</span>
+        <span class="badge-plan">{{ active_case.anonymized_tag }}</span>
+      </div>
+
+      <h3 style="margin-bottom:8px;">{{ active_case.title }}</h3>
+      <p style="margin-bottom:12px;">{{ active_case.scenario }}</p>
+
+      <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:10px 14px; margin-bottom:14px; font-size:0.88rem;">
+        <strong>已知實驗條件：</strong>
+        <ul style="margin:6px 0 0; padding-left:18px;">
+          {% for cond in active_case.conditions %}
+            <li>{{ cond }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+
+      <div style="overflow-x:auto; margin-bottom:16px;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              {% for col in active_case.data_columns %}
+                <th>{{ col }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in active_case.data_rows %}
+              <tr>
+                {% for cell in row %}
+                  <td>{{ cell }}</td>
+                {% endfor %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 步驟一：先選證據 -->
+      <form method="post" action="{{ url_for('practice.practice_view') }}">
+        <input type="hidden" name="case_id" value="{{ active_case.case_id }}">
+        <h4 style="margin-bottom:6px;">步驟 1：先勾選你的判斷證據</h4>
+        <p class="muted" style="margin-bottom:10px;">{{ active_case.question }}</p>
+
+        {% if evaluation and evaluation.error %}
+          <div class="verdict-banner verdict-needs_review">{{ evaluation.error }}</div>
+        {% endif %}
+
+        <div class="evidence-list">
+          {% for opt in active_case.evidence_options %}
+            {% set is_checked = evaluation and (opt.id in evaluation.selected_ids) %}
+            {% set show_mark = evaluation and evaluation.unlocked %}
+            {% set is_correct_opt = opt.id in active_case.correct_evidence_ids %}
+            <label class="evidence-option {% if show_mark and is_correct_opt %}is-correct{% elif show_mark and is_checked and not is_correct_opt %}is-wrong{% endif %}">
+              <input type="checkbox" name="selected_evidence" value="{{ opt.id }}" {% if is_checked %}checked{% endif %} style="margin-top:3px;">
+              <span>
+                <strong>[{{ opt.id }}]</strong> {{ opt.text }}
+                {% if show_mark and is_correct_opt %}
+                  <span class="badge-open" style="margin-left:6px;">關鍵證據</span>
+                {% elif show_mark and is_checked and not is_correct_opt %}
+                  <span style="margin-left:6px; padding:2px 7px; border-radius:4px; background:#fee2e2; color:#991b1b; font-size:0.74rem; font-weight:700;">常見誤區</span>
+                {% endif %}
+              </span>
+            </label>
+          {% endfor %}
+        </div>
+
+        <div class="button-row">
+          <button type="submit" class="btn">提交證據並解鎖解析</button>
+          <a href="{{ url_for('practice.practice_view', case=active_case.case_id) }}" class="btn btn-outline">重設本題</a>
+        </div>
+      </form>
+
+      <!-- 步驟二：解析區（未選證據前鎖定） -->
+      {% if evaluation and evaluation.unlocked %}
+        <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border);">
+          <h4 style="margin-bottom:10px;">步驟 2：科學解析與參考證據卡</h4>
+          <div class="verdict-banner verdict-{{ evaluation.verdict }}">
+            {{ evaluation.verdict_label }}
+            （正確證據：{{ active_case.correct_evidence_ids | join('、') }}）
+          </div>
+
+          <div class="three-sentences">
+            <p style="margin-bottom:6px;"><strong>看到什麼：</strong>{{ active_case.explanation.what_observed }}</p>
+            <p style="margin-bottom:6px;"><strong>根據什麼：</strong>{{ active_case.explanation.based_on }}</p>
+            <p style="margin-bottom:6px;"><strong>不能說什麼：</strong>{{ active_case.explanation.what_cannot_claim }}</p>
+            <p style="margin-bottom:0;"><strong>建議下一步：</strong>{{ active_case.explanation.next_action }}</p>
+          </div>
+
+          {% if linked_references %}
+            <div style="margin-top:14px;">
+              <strong style="font-size:0.9rem; color:var(--navy);">引用權威教材證據卡（來自 <code>fixtures/reference_cards.json</code>）：</strong>
+              <div class="ref-card-list">
+                {% for ref in linked_references %}
+                  <div class="ref-card">
+                    <div style="margin-bottom:4px;">
+                      <span class="badge-neutral">{{ ref.ref_id }}</span>
+                      <span class="badge-plan">{{ ref.category }}</span>
+                    </div>
+                    <div style="font-weight:700; color:var(--navy); margin-bottom:4px;">{{ ref.title }}</div>
+                    <p class="muted" style="margin-bottom:6px;">{{ ref.summary }}</p>
+                    <div style="font-size:0.78rem; color:var(--muted);">
+                      來源：{{ ref.source_org or '公開教材' }} ｜ 核對日：{{ ref.verified_at }} ｜
+                      <a href="{{ ref.url }}" target="_blank" rel="noopener noreferrer">開啟原文 ↗</a>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="locked-box">
+          🔒 <strong>解析尚未解鎖</strong>：請先在上方勾選至少 1 項關鍵證據並點擊「提交證據並解鎖解析」，即可檢視完整三句話解析與權威文獻證據卡。
+        </div>
+      {% endif %}
+    </section>
+
+    <!-- BioPrep-Voice 語音操作紀錄即時體驗區 -->
+    <section class="card">
+      <h3 style="margin-bottom:4px;">🎙️ BioPrep-Voice 語音操作紀錄試用區</h3>
+      <p class="muted" style="margin-bottom:8px;">
+        使用瀏覽器 Web Speech API 將實驗口述事件轉成文字，跳出核對視窗經人工確認後才填入操作紀錄（與各實驗「頁籤 3：條件與紀錄」共用 <code>voice_note.js</code>）。
+      </p>
+      <div class="voice-demo-bar">
+        <input
+          id="practice-voice-note"
+          type="text"
+          placeholder="點擊右側語音輸入，口述例如「第二管重新混合並確認無氣泡」..."
+        >
+        <button type="button" class="btn btn-outline" onclick="startVoiceNote('practice-voice-note')">
+          🎙️ 語音輸入操作紀錄
+        </button>
+      </div>
+    </section>
   </main>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    const KEY = "biolab_practice_scroll_y";
+    const saved = sessionStorage.getItem(KEY);
+    if (saved !== null) {
+      sessionStorage.removeItem(KEY);
+      const y = parseInt(saved, 10);
+      if (!Number.isNaN(y)) {
+        window.scrollTo({ top: y, behavior: "instant" });
+      }
+    }
+    document.querySelectorAll("form").forEach(function (form) {
+      form.addEventListener("submit", function () {
+        sessionStorage.setItem(KEY, String(window.scrollY));
+      });
+    });
+  })();
+</script>
 {% endblock %}
