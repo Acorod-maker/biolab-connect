@@ -1,45 +1,285 @@
 {% extends "base.html" %}
 {% block title %}稀釋與 PCR 配液工具｜BioLab Connect{% endblock %}
 {% block body %}
+<style>
+  .prep-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  .prep-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-bottom: 12px;
+  }
+  .prep-field label {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--navy);
+  }
+  .prep-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .prep-row input[type="number"],
+  .prep-field input[type="number"],
+  .prep-field select {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--text);
+    width: 100%;
+  }
+  .prep-row select {
+    width: 120px;
+    flex-shrink: 0;
+  }
+  .prep-result {
+    margin-top: 16px;
+    padding: 14px;
+    border-radius: 8px;
+    background: #edf7f4;
+    border: 1px solid #cde5df;
+  }
+  .prep-result-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .prep-metric {
+    background: #fff;
+    border: 1px solid #d5e8e4;
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+  .prep-metric small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+  .prep-metric strong {
+    font-size: 1.15rem;
+    color: var(--teal);
+  }
+  .prep-warn {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: #92400e;
+    font-size: 0.86rem;
+  }
+  .prep-error {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #fef2f2;
+    border: 1px solid #fca5a5;
+    color: #991b1b;
+    font-size: 0.88rem;
+  }
+  .prep-notes {
+    margin: 12px 0 0;
+    padding-left: 18px;
+    font-size: 0.86rem;
+    color: var(--text);
+  }
+  .prep-notes li { margin-bottom: 4px; }
+  .low-vol-tag {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    color: #92400e;
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+</style>
+
 <div class="workbench no-right">
   <aside class="sidebar">
     <a href="{{ url_for('home.index') }}">← 返回首頁目錄</a>
     <a href="{{ url_for('prep.prep_view') }}" class="active">稀釋與 PCR 配液工具</a>
+    <div style="margin-top:16px; padding:10px 12px; background:#f8fafc; border:1px solid var(--border); border-radius:8px; font-size:0.82rem; color:var(--muted);">
+      <strong style="color:var(--navy); display:block; margin-bottom:4px;">離線桌面版同源</strong>
+      本頁與 <code>gui/prep_tkinter.py</code> 共用 <code>core/prep/calculator.py</code> 純算式，於終端機執行 <code>python -m gui.prep_tkinter</code> 即可開啟離線視窗版。
+    </div>
   </aside>
 
-  <main class="main-area">
-    <h2>溶液稀釋與 PCR 配液計算器（與 tkinter 桌面版共用核心算式）</h2>
-    {% if error_msg %}
-      <div class="card" style="border-color:#dc2626; color:#b91c1c; margin-bottom:14px;">錯誤：{{ error_msg }}</div>
-    {% endif %}
+  <main id="main-content" class="main-area">
+    <div class="eyebrow"><span class="eyebrow-dot"></span>SINGLE SOURCE OF TRUTH · 實驗前配液試算</div>
+    <h2>溶液稀釋與 PCR Master Mix 配液計算器</h2>
+    <p class="muted" style="margin-bottom:18px;">
+      比較前查條件、配液前核單位：支援同維度濃度自動換算、低於 1 µL 微量移液警示，以及 PCR 共用 Master Mix 與個別管模板分裝試算。
+    </p>
 
-    <div class="card-grid">
+    <div class="prep-grid">
+      <!-- 卡片一：一般溶液稀釋 -->
       <form method="post" class="card">
         <input type="hidden" name="form_type" value="dilution">
-        <h3 style="margin-top:0;">1. 一般溶液稀釋 (C1V1 = C2V2)</h3>
-        <p><label>儲備濃度 C1 (mg/mL)：<input type="number" step="any" name="stock_conc" value="10.0"></label></p>
-        <p><label>目標濃度 C2 (mg/mL)：<input type="number" step="any" name="target_conc" value="2.0"></label></p>
-        <p><label>終體積 V2 (mL)：<input type="number" step="any" name="final_volume" value="5.0"></label></p>
+        <h3 style="margin-bottom:4px;">1. 一般溶液稀釋 (C₁V₁ = C₂V₂)</h3>
+        <p class="muted" style="margin-bottom:14px;">可輸入不同但同維度的濃度單位（例如 10 mM → 50 µM），系統將自動換算並檢核吸取體積。</p>
+
+        <div class="prep-field">
+          <label for="stock_conc">儲備母液濃度 C₁</label>
+          <div class="prep-row">
+            <input id="stock_conc" type="number" step="any" min="0" name="stock_conc" value="{{ dilution_form.stock_conc }}" required>
+            <select name="stock_conc_unit" aria-label="儲備濃度單位">
+              {% for unit in conc_units %}
+                <option value="{{ unit }}" {% if dilution_form.stock_conc_unit == unit %}selected{% endif %}>{{ unit }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="prep-field">
+          <label for="target_conc">目標工作濃度 C₂</label>
+          <div class="prep-row">
+            <input id="target_conc" type="number" step="any" min="0" name="target_conc" value="{{ dilution_form.target_conc }}" required>
+            <select name="target_conc_unit" aria-label="目標濃度單位">
+              {% for unit in conc_units %}
+                <option value="{{ unit }}" {% if dilution_form.target_conc_unit == unit %}selected{% endif %}>{{ unit }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div class="prep-field">
+          <label for="final_volume">目標終體積 V₂</label>
+          <div class="prep-row">
+            <input id="final_volume" type="number" step="any" min="0" name="final_volume" value="{{ dilution_form.final_volume }}" required>
+            <select name="volume_unit" aria-label="終體積單位">
+              {% for unit in volume_units %}
+                <option value="{{ unit }}" {% if dilution_form.volume_unit == unit %}selected{% endif %}>{{ unit }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
         <button type="submit" class="btn">計算取用體積</button>
+
+        {% if dilution_error %}
+          <div class="prep-error">輸入錯誤：{{ dilution_error }}</div>
+        {% endif %}
+
         {% if dilution_result %}
-          <p style="margin-top:12px; color:var(--teal); font-weight:600;">
-            取母液：{{ dilution_result.take_stock_volume }} {{ dilution_result.volume_unit }} ｜
-            補溶劑：{{ dilution_result.add_solvent_volume }} {{ dilution_result.volume_unit }}
-          </p>
+          <div class="prep-result">
+            <div style="font-size:0.86rem; font-weight:700; color:var(--navy);">
+              配製結果（濃度單位：{{ dilution_result.conc_unit }}）
+            </div>
+            <div class="prep-result-metrics">
+              <div class="prep-metric">
+                <small>取用儲備母液 V₁</small>
+                <strong>{{ dilution_result.take_stock_volume }} {{ dilution_result.volume_unit }}</strong>
+              </div>
+              <div class="prep-metric">
+                <small>補加溶劑體積</small>
+                <strong>{{ dilution_result.add_solvent_volume }} {{ dilution_result.volume_unit }}</strong>
+              </div>
+            </div>
+            {% if dilution_result.warning %}
+              <div class="prep-warn">⚠️ {{ dilution_result.warning }}</div>
+            {% endif %}
+          </div>
         {% endif %}
       </form>
 
+      <!-- 卡片二：PCR Master Mix 共用配液 -->
       <form method="post" class="card">
         <input type="hidden" name="form_type" value="pcr">
-        <h3 style="margin-top:0;">2. PCR Master Mix 共用配液</h3>
-        <p><label>總反應管數（含陽性與無模板對照）：<input type="number" name="reaction_count" value="8" min="1"></label></p>
-        <button type="submit" class="btn">計算 Master Mix</button>
-        {% if pcr_result %}
-          <ul style="margin-top:12px; font-size:0.88rem;">
-            {% for comp in pcr_result.shared_components %}
-              <li>{{ comp.name }}：每管 {{ comp.per_tube_ul }} µL ／ 共用總取量 <strong>{{ comp.total_ul }} µL</strong></li>
+        <h3 style="margin-bottom:4px;">2. PCR Master Mix 共用／個別管配液</h3>
+        <p class="muted" style="margin-bottom:14px;">將共用試劑先集中混合於單一 Master Mix 管，再分裝至各反應管並個別加入模板 DNA（NTC 改補等量水）。</p>
+
+        <div class="prep-field">
+          <label for="pcr_preset">配方模式</label>
+          <select id="pcr_preset" name="preset">
+            {% for key, label in pcr_presets.items() %}
+              <option value="{{ key }}" {% if pcr_form.preset == key %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
-          </ul>
+          </select>
+        </div>
+
+        <div class="prep-row" style="gap:12px;">
+          <div class="prep-field" style="flex:1;">
+            <label for="reaction_count">總反應管數（含對照組）</label>
+            <input id="reaction_count" type="number" name="reaction_count" value="{{ pcr_form.reaction_count }}" min="1" step="1" required>
+          </div>
+          <div class="prep-field" style="flex:1;">
+            <label for="overage_factor">損耗係數（如 1.1 = +10%）</label>
+            <input id="overage_factor" type="number" name="overage_factor" value="{{ pcr_form.overage_factor }}" min="1" step="0.05" required>
+          </div>
+        </div>
+
+        <div class="prep-row" style="gap:12px;">
+          <div class="prep-field" style="flex:1;">
+            <label for="per_tube_volume_ul">單管反應總體積 (µL)</label>
+            <input id="per_tube_volume_ul" type="number" name="per_tube_volume_ul" value="{{ pcr_form.per_tube_volume_ul }}" min="1" step="any" required>
+          </div>
+          <div class="prep-field" style="flex:1;">
+            <label for="template_ul">單管個別加入模板 (µL)</label>
+            <input id="template_ul" type="number" name="template_ul" value="{{ pcr_form.template_ul }}" min="0" step="any" required>
+          </div>
+        </div>
+
+        <button type="submit" class="btn">計算 PCR Master Mix</button>
+
+        {% if pcr_error %}
+          <div class="prep-error">輸入錯誤：{{ pcr_error }}</div>
+        {% endif %}
+
+        {% if pcr_result %}
+          <div class="prep-result">
+            <div style="font-size:0.86rem; font-weight:700; color:var(--navy); margin-bottom:8px;">
+              共用 Master Mix 配製表（{{ pcr_result.reaction_count }} 管 × {{ pcr_result.overage_factor }} 損耗係數）
+            </div>
+            <table class="data-table" style="background:#fff;">
+              <thead>
+                <tr>
+                  <th>共用成分</th>
+                  <th>濃度規格</th>
+                  <th>單管 (µL)</th>
+                  <th>共用總取量 (µL)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for comp in pcr_result.shared_components %}
+                  <tr>
+                    <td>
+                      {{ comp.name }}
+                      {% if comp.low_volume_warning %}
+                        <span class="low-vol-tag">&lt; 1 µL 警示</span>
+                      {% endif %}
+                    </td>
+                    <td>{{ comp.spec_label or '-' }}</td>
+                    <td>{{ comp.per_tube_ul }}</td>
+                    <td><strong>{{ comp.total_ul }}</strong></td>
+                  </tr>
+                {% endfor %}
+                <tr style="background:#f8fafc;">
+                  <td><strong>個別管加入：模板 DNA</strong></td>
+                  <td>各管分開加（NTC 補水）</td>
+                  <td><strong>{{ pcr_result.per_tube_template_ul }}</strong></td>
+                  <td>不混入 Master Mix</td>
+                </tr>
+              </tbody>
+            </table>
+
+            {% if pcr_result.notes %}
+              <ul class="prep-notes">
+                {% for note in pcr_result.notes %}
+                  <li>{{ note }}</li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </div>
         {% endif %}
       </form>
     </div>
