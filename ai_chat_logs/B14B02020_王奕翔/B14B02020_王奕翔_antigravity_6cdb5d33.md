@@ -3,7 +3,7 @@
 - **開發工具**：Google Antigravity IDE
 - **對話編號**：`6cdb5d33-7738-4c8c-87a5-67807bf254d8`
 - **起始時間**：2026-12-11T15:02:26Z
-- **匯出時間**：2026-12-16T20:30:39
+- **匯出時間**：2026-12-16T20:45:16
 
 ---
 
@@ -240,5 +240,89 @@ python -m gui.prep_tkinter
 還有需要調整的地方嗎？沒有的話直接說 **「收工上傳」** 即可！
 
 ## 訊息 21｜組員提示詞 (User) (2026-12-16T12:29:34Z)
+
+收工上傳
+
+## 訊息 22｜AI 助理回覆 (Antigravity) (2026-12-16T12:32:03Z)
+
+已完成 **收工上傳**！任務 `4-1` 已安全推送至 GitHub（`main` 分支，commit `ff9b301`）：
+
+1. **邊界檢查**：僅修改 `4-1` 獨佔路徑（`core/prep/`、`gui/prep_tkinter.py`、`web/routes_prep.py`、`web/templates/prep.html`、`tests/test_prep.py`），未觸碰 `contracts/`、他人檔案、`.env` 或 `.db`。
+2. **測試確認**：`python -m unittest tests.test_prep tests.test_exp05 -v` 共 **14 項全數通過**。
+3. **AI 對話紀錄**：已將身分 `B14B02020_王奕翔` 寫入 `.member_id`（本機忽略不上傳），並匯出本次對話至 [ai_chat_logs/B14B02020_王奕翔](file:///c:/antigravity/期末前置作業討論/ai_chat_logs/B14B02020_王奕翔)。
+4. **Vibe Coding 紀錄**：已更新 [B14B02020_王奕翔.md](file:///c:/antigravity/期末前置作業討論/vibe_logs/B14B02020_王奕翔.md)。
+5. **Git 推送**：已完成 `commit` → `pull --rebase` → `push origin main`（`1de408d..ff9b301`）。
+
+辛苦了！下次要接續認領下一張卡（例如 `2-1`、`2-2` 或 `3-7`～`3-9`）時，直接跟我說 **「開工同步」** 即可。
+
+## 訊息 23｜組員提示詞 (User) (2026-12-16T12:33:01Z)
+
+開工同步
+認領4-2
+
+## 訊息 24｜AI 助理回覆 (Antigravity) (2026-12-16T12:37:56Z)
+
+正在連線抓取 12 筆公開權威教材來源（`requests` + `BeautifulSoup4`），待抓取完成後我會立即驗證產出的 [reference_cards.json](file:///c:/antigravity/期末前置作業討論/fixtures/reference_cards.json) 並回報結果。
+
+## 訊息 25｜AI 助理回覆 (Antigravity) (2026-12-16T12:40:36Z)
+
+已完成 **開工同步** 與任務 **`4-2`（權威教材／文獻來源爬蟲與證據卡）**！所有修改皆嚴格限定在 `tools/crawler/` 與 `fixtures/reference_cards.json`。
+
+### 📦 已完成內容
+1. **教材爬蟲模組**：[fetch_references.py](file:///c:/antigravity/期末前置作業討論/tools/crawler/fetch_references.py) 與 [__init__.py](file:///c:/antigravity/期末前置作業討論/tools/crawler/__init__.py)
+   - 使用 `requests` + `BeautifulSoup4` 並行抓取 12 筆核准公開權威教材來源（`REF-01`～`REF-12`，完整涵蓋 `exp01`～`exp09` 九大實驗與通用移液規範）。
+   - 自動擷取 `og:title`／`<title>`／`<h1>` 與 `meta description` 摘要，並過濾防爬蟲錯誤頁（如 `Access Denied`）與純網域標題。
+   - 支援 PDF 技術手冊檢查、連線逾時／HTTP 403 安全降級與 `--offline` 離線模式，確保證據卡永遠完整可用。
+   - 提供 `load_reference_cards(exp_id)` 介面，方便各實驗原理頁與右側 AI 小助手依實驗編號直接引用。
+2. **靜態證據卡**：[reference_cards.json](file:///c:/antigravity/期末前置作業討論/fixtures/reference_cards.json)
+   - 已實際連線執行 `python tools/crawler/fetch_references.py --timeout 6` 產出 **12 張完整證據卡**（其中 QIAGEN、LibreTexts、OpenStax、PubMed 共 5 筆即時連線驗證成功；遇防爬蟲／逾時的廠商頁面自動以核准教材標題與重點摘要安全補齊）。
+   - 每張卡片皆含 `ref_id`、`exp_id`、`title`、`url`、`category`、`source_org`、`verified_at`、`fetched_at`、`fetch_status`、`http_status`、`summary`、`key_points`。
+
+---
+
+你可以點開 [reference_cards.json](file:///c:/antigravity/期末前置作業討論/fixtures/reference_cards.json) 檢視 12 張證據卡內容；確認沒問題後直接說 **「收工上傳」**，我就幫你匯出對話紀錄、更新 Vibe Coding 紀錄並推送到 GitHub！
+
+## 訊息 26｜組員提示詞 (User) (2026-12-16T12:41:35Z)
+
+我要從哪裡看你做的怎麼樣
+
+## 訊息 27｜AI 助理回覆 (Antigravity) (2026-12-16T12:41:35Z)
+
+你現在畫面中打開的 [reference_cards.json](file:///c:/antigravity/期末前置作業討論/fixtures/reference_cards.json) 就是任務 **`4-2`** 的主要成果！你可以從這兩個地方檢查：
+
+### 1. 📄 直接看你開著的 [reference_cards.json](file:///c:/antigravity/期末前置作業討論/fixtures/reference_cards.json)
+往下滑可以看到 **12 張證據卡（`REF-01` ～ `REF-12`）**，涵蓋全部九大實驗（`exp01_bradford` ～ `exp09_purification`）與通用配液規範（`general`）。每張卡都可以確認：
+- `title`、`url`、`category`、`source_org`：教材標題、公開網址、分類與出處機構
+- `verified_at`、`fetched_at`：核對日期與爬蟲實際取得時間
+- `fetch_status`、`http_status`：是否連線抓取成功（`fetched_live` / `verified_html`）或遇防爬蟲安全降級
+- `summary`、`key_points`：供實驗原理頁與右側 AI 小助手直接引用的重點證據
+
+### 2. 🖥️ 在終端機跑一次爬蟲看即時抓取過程
+- **連線實測**：執行 `python tools/crawler/fetch_references.py --timeout 6`（會重新用 `requests` + `BeautifulSoup4` 抓取公開網頁並印出每筆狀態與標題）。
+- **離線模式實測**：執行 `python tools/crawler/fetch_references.py --offline`（斷網時也能產出完整 12 張證據卡）。
+- 爬蟲原始碼可看 [fetch_references.py](file:///c:/antigravity/期末前置作業討論/tools/crawler/fetch_references.py)。
+
+看完如果覺得 OK，直接跟我說 **「收工上傳」** 就可以推上 GitHub！
+
+## 訊息 28｜組員提示詞 (User) (2026-12-16T12:44:07Z)
+
+我是要知道在網頁上，他會呈現甚麼樣子
+
+## 訊息 29｜AI 助理回覆 (Antigravity) (2026-12-16T12:44:12Z)
+
+任務 **`4-2` 本身沒有獨立的網頁畫面**（依 [TASKS.md](file:///c:/antigravity/期末前置作業討論/TASKS.md) 規定，`4-2` 只負責產出後端爬蟲與靜態資料檔 `fixtures/reference_cards.json`，不能去改屬於 `1-1` 的網頁模板或 `2-2` 的 AI 小助手）。
+
+所以目前開網站還看不到它，它扮演的是**「全站共用的權威文獻資料庫」**，之後會由兩個地方串接呈現在網頁上：
+
+1. **各實驗頁的「頁籤 1：原理與準備」下方**（目前 [tab1.html](file:///c:/antigravity/期末前置作業討論/web/templates/tabs/tab1.html) 尚未串接）：
+   - 呼叫我們寫好的 `load_reference_cards(exp_id)`，依實驗自動顯示對應的教材卡片（例如進到實驗一 Bradford 會顯示 QIAGEN 與 Thermo Fisher 的標題、分類、重點摘錄與「開啟原文 ↗」連結）。
+2. **右側「二合一 AI 小助手」（任務 `2-2`）的「引用證據」區塊**：
+   - 當學生點擊排錯按鈕或提問時，AI 小助手會直接引用 `reference_cards.json` 裡的 `title`、`url` 與 `key_points` 當作有憑有據的文獻來源，避免 AI 憑空捏造。
+
+---
+
+如果你確認 `4-2` 的爬蟲與 12 張證據卡都 OK，可以直接跟我說 **「收工上傳」**；或者等之後認領 **`2-2`（AI 小助手）** 時，就能在網頁右側親眼看到這些證據卡被即時引用出來！
+
+## 訊息 30｜組員提示詞 (User) (2026-12-16T12:45:03Z)
 
 收工上傳

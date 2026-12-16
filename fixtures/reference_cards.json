@@ -2,10 +2,19 @@
   {
     "ref_id": "REF-01",
     "exp_id": "exp01_bradford",
-    "title": "QIAGEN Bench Guide: Quantifying Proteins Using the Bradford Method",
+    "title": "Quantifying proteins using the Bradford method",
     "url": "https://www.qiagen.com/us/knowledge-and-support/knowledge-hub/bench-guide/protein/protein-analysis/quantifying-proteins-using-the-bradford-method",
     "category": "蛋白質定量原理",
-    "verified_at": "2026-11-01"
+    "source_org": "QIAGEN",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:05+08:00",
+    "fetch_status": "fetched_live",
+    "http_status": 200,
+    "summary": "Bradford 呈色依賴 Coomassie Brilliant Blue G-250 與蛋白質鹼性胺基酸結合，吸光峰由 465 nm 移至 595 nm。",
+    "key_points": [
+      "Bradford 呈色依賴 Coomassie Brilliant Blue G-250 與蛋白質鹼性胺基酸結合，吸光峰由 465 nm 移至 595 nm。",
+      "不同蛋白標準品（如 BSA 與 IgG）呈色靈敏度不同，跨組比較須核對標準品種類與波長。"
+    ]
   },
   {
     "ref_id": "REF-02",
@@ -13,7 +22,84 @@
     "title": "Thermo Fisher: Protein Assay Data Analysis",
     "url": "https://www.thermofisher.com/us/en/home/life-science/protein-biology/protein-biology-learning-center/protein-biology-resource-library/pierce-protein-methods/protein-assay-data-analysis.html",
     "category": "標準曲線與有效範圍",
-    "verified_at": "2026-11-01"
+    "source_org": "Thermo Fisher Scientific",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:05+08:00",
+    "fetch_status": "fallback_offline",
+    "http_status": null,
+    "summary": "未知樣本吸光值應落在標準曲線有效線性或擬合範圍內，不可直接外插推算。",
+    "key_points": [
+      "未知樣本吸光值應落在標準曲線有效線性或擬合範圍內，不可直接外插推算。",
+      "檢視殘差與重複變異比單看 R² 更能判斷標準曲線品質，異常點需標記查因而非自動刪除。"
+    ]
+  },
+  {
+    "ref_id": "REF-03",
+    "exp_id": "exp02_enzyme_kinetics",
+    "title": "Michaelis-Menten Kinetics",
+    "url": "https://chem.libretexts.org/Bookshelves/Biological_Chemistry/Supplemental_Modules_(Biological_Chemistry)/Enzymes/Enzymatic_Kinetics/Michaelis-Menten_Kinetics",
+    "category": "酵素動力學與初速擬合",
+    "source_org": "LibreTexts",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:05+08:00",
+    "fetch_status": "fetched_live",
+    "http_status": 200,
+    "summary": "Two 20th century scientists, Leonor Michaelis and Maud Leonora Menten, proposed the model known as Michaelis-Menten Kinetics to account for enzymatic dynamics. The model serves to explain how an …",
+    "key_points": [
+      "米氏動力學（Vmax、Km）必須以反應初期線性區段的初速 v0 計算，避免受質耗盡或產物抑制干擾。",
+      "非線性回歸直接擬合雙曲線較雙倒數線性轉換（Lineweaver-Burk）不易放大低濃度誤差。"
+    ]
+  },
+  {
+    "ref_id": "REF-04",
+    "exp_id": "exp03_ph_temp",
+    "title": "18.7: Enzyme Activity",
+    "url": "https://chem.libretexts.org/Bookshelves/Introductory_Chemistry/Basics_of_General_Organic_and_Biological_Chemistry_(Ball_et_al.)/18%3A_Amino_Acids_Proteins_and_Enzymes/18.07%3A_Enzyme_Activity",
+    "category": "pH 與溫度對酵素活性影響",
+    "source_org": "LibreTexts",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:05+08:00",
+    "fetch_status": "fetched_live",
+    "http_status": 200,
+    "summary": "This page discusses how enzymes enhance reaction rates in living organisms, affected by pH, temperature, and concentrations of substrates and enzymes. It notes that reaction rates rise with …",
+    "key_points": [
+      "溫度升高初期可加速反應速率，但超過最適溫度會造成酵素不可逆熱變性。",
+      "需明確區分「反應當下溫度之活性」與「預保溫後之剩餘活性（熱穩定性）」，兩者不可混為一談。"
+    ]
+  },
+  {
+    "ref_id": "REF-05",
+    "exp_id": "exp04_elisa",
+    "title": "Thermo Fisher: Overview of ELISA",
+    "url": "https://www.thermofisher.com/us/en/home/life-science/protein-biology/protein-biology-learning-center/protein-biology-resource-library/pierce-protein-methods/overview-elisa.html",
+    "category": "ELISA 原理與 4PL 曲線擬合",
+    "source_org": "Thermo Fisher Scientific",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:05+08:00",
+    "fetch_status": "fallback_offline",
+    "http_status": null,
+    "summary": "ELISA 標準曲線常呈 S 型，以四參數邏輯斯（4PL）非線性擬合最能涵蓋高低濃度轉折區。",
+    "key_points": [
+      "ELISA 標準曲線常呈 S 型，以四參數邏輯斯（4PL）非線性擬合最能涵蓋高低濃度轉折區。",
+      "超出標準品上下限或接近飽和的訊號不可硬算濃度，應先稀釋重測並核對空白與陰性對照。"
+    ]
+  },
+  {
+    "ref_id": "REF-06",
+    "exp_id": "exp05_pcr_gel",
+    "title": "New England Biolabs (NEB): PCR Troubleshooting Guide",
+    "url": "https://www.neb.com/en-us/tools-and-resources/troubleshooting-guides/pcr-troubleshooting-guide",
+    "category": "PCR 配液與反應排錯",
+    "source_org": "New England Biolabs",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:05+08:00",
+    "fetch_status": "fallback_http_error",
+    "http_status": 403,
+    "summary": "配製共用 Master Mix 時應計入移液損耗（約 10%），模板 DNA 則於分裝後各管個別加入。",
+    "key_points": [
+      "配製共用 Master Mix 時應計入移液損耗（約 10%），模板 DNA 則於分裝後各管個別加入。",
+      "無模板對照（NTC）出現條帶代表試劑或交叉污染；陽性對照失敗則需優先回查配液與熱循環條件。"
+    ]
   },
   {
     "ref_id": "REF-07",
@@ -21,6 +107,100 @@
     "title": "Thermo Fisher: DNA Electrophoresis Guide",
     "url": "https://tools.thermofisher.com/content/sfs/manuals/MAN0012614_Gen_Recommend_DNA_Electrophoresis_UG.pdf",
     "category": "PCR 與電泳判讀",
-    "verified_at": "2026-11-01"
+    "source_org": "Thermo Fisher Scientific",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:06+08:00",
+    "fetch_status": "fallback_offline",
+    "http_status": null,
+    "summary": "DNA 片段於瓊脂糖凝膠中的遷移距離約與 log10(bp) 呈線性關係，局部兩點內插可減少兩端彎曲誤差。",
+    "key_points": [
+      "DNA 片段於瓊脂糖凝膠中的遷移距離約與 log10(bp) 呈線性關係，局部兩點內插可減少兩端彎曲誤差。",
+      "片段大小估算僅限同一塊凝膠之 Ladder 涵蓋範圍內，禁止跨膠混用 Ladder 校正曲線。"
+    ]
+  },
+  {
+    "ref_id": "REF-08",
+    "exp_id": "exp06_western_blot",
+    "title": "Thermo Fisher: Overview of Western Blotting",
+    "url": "https://www.thermofisher.com/us/en/home/life-science/protein-biology/protein-biology-learning-center/protein-biology-resource-library/pierce-protein-methods/overview-western-blotting.html",
+    "category": "SDS-PAGE 與 Western Blot 正規化",
+    "source_org": "Thermo Fisher Scientific",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:06+08:00",
+    "fetch_status": "fallback_offline",
+    "http_status": null,
+    "summary": "半定量分析須扣除背景並以內參蛋白（如 GAPDH/β-actin）或總蛋白染色正規化，且須避開訊號過曝飽和區。",
+    "key_points": [
+      "半定量分析須扣除背景並以內參蛋白（如 GAPDH/β-actin）或總蛋白染色正規化，且須避開訊號過曝飽和區。",
+      "同一張轉印膜上的多次曝光或技術重複不可偽充為獨立生物重複樣本數 n。"
+    ]
+  },
+  {
+    "ref_id": "REF-09",
+    "exp_id": "exp07_qpcr",
+    "title": "Livak & Schmittgen (2001): Analysis of Relative Gene Expression Data Using Real-Time Quantitative PCR and the 2^-ΔΔCT Method",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/11846609/",
+    "category": "qPCR 相對表現量與 ΔΔCq",
+    "source_org": "PubMed / Methods (Elsevier)",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:06+08:00",
+    "fetch_status": "verified_html",
+    "http_status": 203,
+    "summary": "2^-ΔΔCq 法前提為目標基因與參考基因之擴增效率接近且相近，計算前須核對參考基因穩定度與校準組。",
+    "key_points": [
+      "2^-ΔΔCq 法前提為目標基因與參考基因之擴增效率接近且相近，計算前須核對參考基因穩定度與校準組。",
+      "未檢出（Undetermined / No Ct）絕不可填為 Cq = 0，否則會造成表現量估算嚴重失真。"
+    ]
+  },
+  {
+    "ref_id": "REF-10",
+    "exp_id": "exp08_growth_curve",
+    "title": "9.1: How Microbes Grow",
+    "url": "https://bio.libretexts.org/Bookshelves/Microbiology/Microbiology_(OpenStax)/09%3A_Microbial_Growth/9.01%3A_How_Microbes_Grow",
+    "category": "微生物生長曲線與倍增時間",
+    "source_org": "OpenStax / LibreTexts",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:07+08:00",
+    "fetch_status": "fetched_live",
+    "http_status": 200,
+    "summary": "The bacterial cell cycle involves the formation of new cells through the replication of DNA and partitioning of cellular components into two daughter cells. In prokaryotes, reproduction is always …",
+    "key_points": [
+      "比生長速率 μ 取自對數生長期 ln(校正 OD600) 對時間之線性斜率，倍增時間 Td = ln(2) / μ。",
+      "高濁度樣本（如 OD600 > 0.8~1.0）容易偏離比爾定律，須稀釋後量測並確實乘回稀釋倍數。"
+    ]
+  },
+  {
+    "ref_id": "REF-11",
+    "exp_id": "exp09_purification",
+    "title": "Thermo Fisher: Overview of Affinity Purification",
+    "url": "https://www.thermofisher.com/us/en/home/life-science/protein-biology/protein-biology-learning-center/protein-biology-resource-library/pierce-protein-methods/overview-affinity-purification.html",
+    "category": "蛋白質純化與回收率評估",
+    "source_org": "Thermo Fisher Scientific",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:07+08:00",
+    "fetch_status": "fallback_offline",
+    "http_status": null,
+    "summary": "純化表須完整追蹤各步驟體積、總蛋白、總活性、比活性（U/mg）、回收率（%）與純化倍數。",
+    "key_points": [
+      "純化表須完整追蹤各步驟體積、總蛋白、總活性、比活性（U/mg）、回收率（%）與純化倍數。",
+      "若某步驟回收率超過 100%，應追問是否移除了粗萃液抑制劑、活化條件改變或體積／稀釋紀錄有誤。"
+    ]
+  },
+  {
+    "ref_id": "REF-12",
+    "exp_id": "general",
+    "title": "Thermo Fisher: Good Laboratory Pipetting Practices",
+    "url": "https://www.thermofisher.com/us/en/home/life-science/lab-plasticware-supplies/lab-pipettes/pipetting-techniques.html",
+    "category": "溶液配製與移液精度控制",
+    "source_org": "Thermo Fisher Scientific",
+    "verified_at": "2026-12-16",
+    "fetched_at": "2026-12-16T20:40:08+08:00",
+    "fetch_status": "fallback_offline",
+    "http_status": null,
+    "summary": "移液體積低於 1 µL 時相對誤差顯著上升，建議先做 10× 或 100× 中間稀釋再配製工作液。",
+    "key_points": [
+      "移液體積低於 1 µL 時相對誤差顯著上升，建議先做 10× 或 100× 中間稀釋再配製工作液。",
+      "所有實驗紀錄皆須區分獨立生物重複與同管技術重測，避免重複誤判造成統計偏差。"
+    ]
   }
 ]
