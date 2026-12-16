@@ -3,9 +3,9 @@
 <main id="main-content" class="home-shell">
   <section id="about" class="home-intro">
     <div>
-      <p class="eyebrow"><span class="eyebrow-dot"></span> BIOCHEMISTRY LEARNING WORKSPACE</p>
+      <p class="eyebrow"><span class="eyebrow-dot"></span> 生化實驗分析工作區</p>
       <h1>讓每一次實驗，<br><span>都有證據可循。</span></h1>
-      <p class="intro-copy">從數據分析、品質核對到重做比較，在同一個工作區理解你的實驗結果。</p>
+      <p class="intro-copy">從數據分析、品質核對到重做比較，在同一處整理你的實驗結果。</p>
       <div class="button-row">
         <a class="btn" href="#experiments">開始分析 <span aria-hidden="true">→</span></a>
         <form method="post" action="{{ url_for('workspace.start_demo', exp_id='exp01_bradford') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-outline" type="submit">載入 Bradford 示範</button></form>
@@ -13,18 +13,17 @@
       </div>
     </div>
     <div class="principle-panel">
-      <p class="panel-kicker">OUR APPROACH</p>
+      <p class="panel-kicker">分析原則</p>
       <p><span>01</span> 比較前查條件</p>
       <p><span>02</span> 解釋前查證據</p>
       <p><span>03</span> 修改後查結果</p>
-      <small>保留原始數據，讓每個判斷都能追溯。</small>
+      <small>保留原始數據，讓每個判斷都能回頭查證。</small>
     </div>
   </section>
 
   <section id="experiments" class="catalog-section">
     <div class="section-heading">
-      <div><p class="eyebrow">EXPERIMENT LIBRARY</p><h2>選擇實驗</h2><p>九個實驗，共用一致的分析工作區。</p></div>
-      <span class="section-meta">EXPERIMENTS / 01–09</span>
+      <div><p class="eyebrow">實驗目錄</p><h2>選擇實驗</h2><p>九個生化實驗，統一操作流程。</p></div>
     </div>
     {% for category, cards in grouped_cards.items() %}
     <div class="category-heading"><h3>{{ category }}</h3><span>{{ "%02d"|format(cards|length) }} 個實驗</span></div>
@@ -34,14 +33,17 @@
         <div class="experiment-number">{{ "%02d"|format(c.card_number) }}</div>
         <div class="experiment-main">
           <div class="entry-title"><h4>{{ c.title }}</h4>
-            <span class="{{ 'badge-open' if c.is_implemented else 'badge-plan' }}">{{ '第一版已開放' if c.is_implemented else '規劃中 · 可預覽' }}</span>
+            <span class="{{ 'badge-open' if c.is_implemented else 'badge-plan' }}">{{ '已開放' if c.is_implemented else '籌備中' }}</span>
           </div>
           <p class="entry-principle">{{ c.one_line_principle }}</p>
-          <p class="entry-question"><strong>核心問題</strong> {{ c.core_question }}</p>
-          <div class="entry-io"><span><b>輸入</b> {{ c.input_summary }}</span><span><b>輸出</b> {{ c.output_summary }}</span></div>
+          <details class="inline-fold">
+            <summary>展開實驗細節（核心問題、輸入與輸出）</summary>
+            <p class="entry-question"><strong>核心問題</strong> {{ c.core_question }}</p>
+            <div class="entry-io"><span><b>輸入</b> {{ c.input_summary }}</span><span><b>輸出</b> {{ c.output_summary }}</span></div>
+          </details>
         </div>
         <div class="entry-action">
-          <a class="btn btn-outline btn-small" href="{{ url_for('workspace.experiment_view', exp_id=c.exp_id) }}">{{ '進入實驗' if c.is_implemented else '預覽規格' }} <span aria-hidden="true">→</span></a>
+          <a class="btn btn-outline btn-small" href="{{ url_for('workspace.experiment_view', exp_id=c.exp_id) }}">{{ '進入實驗' if c.is_implemented else '查看說明' }} <span aria-hidden="true">→</span></a>
           {% if c.is_implemented %}<form method="post" action="{{ url_for('workspace.start_demo', exp_id=c.exp_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="link-button" type="submit">載入示範資料</button></form>{% endif %}
         </div>
       </article>
@@ -52,7 +54,7 @@
 
   <section id="recent" class="recent-section">
     <div class="section-heading">
-      <div><p class="eyebrow">YOUR WORKSPACE</p><h2>最近分析版本</h2><p>保存在這台電腦的分析與示範資料。</p></div>
+      <div><p class="eyebrow">歷史紀錄</p><h2>最近分析紀錄</h2><p>先前儲存的分析與示範資料。</p></div>
     </div>
     {% if recent_runs %}
     <div class="table-wrap"><table class="data-table">
@@ -60,11 +62,11 @@
       <tbody>{% for r in recent_runs %}<tr>
         <td><strong>{{ r.title }}</strong></td><td><code>{{ r.meta.run_id }}</code></td><td>{{ r.meta.group_id }}</td>
         <td>{{ r.meta.created_at or '未記錄' }}</td>
-        <td>{% if not r.meta.is_synthetic_demo %}使用者資料{% elif r.meta.run_id.startswith('DEMO') %}教學示範{% elif r.has_source_file %}{{ '合成資料衍生' if r.meta.parent_run_id else '使用者匯入合成資料' }}{% else %}示範衍生{% endif %}</td>
-        <td>{% if r.available %}<a class="text-link" href="{{ url_for('workspace.run_view', exp_id=r.meta.exp_id, run_id=r.meta.run_id) }}">重新開啟 →</a>{% else %}<span class="muted">卡帶不可用</span>{% endif %}</td>
+        <td>{% if not r.meta.is_synthetic_demo %}使用者資料{% elif r.meta.run_id.startswith('DEMO') %}教學示範{% elif r.has_source_file %}{{ '示範資料重做' if r.meta.parent_run_id else '匯入的示範資料' }}{% else %}示範重做{% endif %}</td>
+        <td>{% if r.available %}<a class="text-link" href="{{ url_for('workspace.run_view', exp_id=r.meta.exp_id, run_id=r.meta.run_id) }}">重新開啟 →</a>{% else %}<span class="muted">暫無法開啟</span>{% endif %}</td>
       </tr>{% endfor %}</tbody>
     </table></div>
-    {% else %}<div class="empty-state"><strong>還沒有保存的分析版本</strong><p>選擇實驗或載入示範，開始建立第一筆分析。</p></div>{% endif %}
+    {% else %}<div class="empty-state"><strong>目前還沒有儲存的分析紀錄</strong><p>選擇上方實驗或載入示範，即可開始分析。</p></div>{% endif %}
   </section>
   <footer class="home-footer"><strong>BioLab Connect</strong><span>比較前查條件 ・ 解釋前查證據 ・ 修改後查結果</span></footer>
 </main>

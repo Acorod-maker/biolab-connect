@@ -378,6 +378,11 @@ input:disabled, select:disabled { background: #f5f8f7; color: #607578; }
 .version-details strong { overflow-wrap: anywhere; }
 details { padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
 details summary { cursor: pointer; color: var(--teal); font-weight: 700; }
+details.inline-fold { padding: 4px 0 0; border-bottom: 0; }
+details.inline-fold > summary { font-size: 12px; font-weight: 600; color: var(--muted); }
+details.inline-fold[open] > summary { margin-bottom: 6px; color: var(--teal); }
+details.ui-fold { margin-top: 10px; }
+details.ui-fold[open] > summary { margin-bottom: 10px; }
 .assistant-column { min-width: 0; background: white; border-left: 1px solid var(--border); }
 .assistant-column .ai-panel { border: 0; padding: 20px 16px; color: #617779; font-size: 12px; }
 .assistant-heading { display: flex; justify-content: space-between; gap: 5px; }

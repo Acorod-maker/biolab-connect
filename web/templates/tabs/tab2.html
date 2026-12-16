@@ -1,24 +1,28 @@
 <section class="content-panel">
-  <div class="content-heading"><div><p class="eyebrow">02 / DATA INPUT</p><h2>輸入數據</h2><p>上傳量測資料，或先查看教學合成示範。</p></div><span class="badge-neutral">{{ rows|length }} 筆觀測</span></div>
+  <div class="content-heading"><div><p class="eyebrow">步驟 02</p><h2>輸入數據</h2><p>上傳實驗資料檔，或先載入教學示範。</p></div><span class="badge-neutral">{{ rows|length }} 筆資料</span></div>
   {% if draft_id %}
   <form class="upload-box" method="post" enctype="multipart/form-data" action="{{ url_for('workspace.import_file', exp_id=plugin.exp_id, draft_id=draft_id) }}" id="upload-form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ revision }}">
-    <div><strong>匯入 CSV 或 Excel</strong><p>UTF-8 CSV 或 .xlsx，最大 10 MB。匯入失敗不會覆蓋目前草稿。</p></div>
+    <div><strong>上傳 CSV 或 Excel</strong><p>支援 .csv 與 .xlsx（上限 10 MB）。</p></div>
     <div class="upload-controls">
       <label class="field-label" for="upload-file">選擇檔案</label><input id="upload-file" type="file" name="file" accept=".csv,.xlsx" required>
-      <label class="field-label" for="upload-group">組別（檔案未提供時必填）</label><input id="upload-group" name="group_id" placeholder="例如 Group_01">
-      <label class="checkbox-label"><input type="checkbox" name="synthetic" value="yes"> 此檔案為教學合成資料</label>
-      <button class="btn" type="submit">驗證並匯入</button>
+      <label class="field-label" for="upload-group">組別（檔案內未填時必填）</label><input id="upload-group" name="group_id" placeholder="例如 Group_01">
+      <label class="checkbox-label"><input type="checkbox" name="synthetic" value="yes"> 這是練習用的模擬資料</label>
+      <button class="btn" type="submit">檢查並匯入</button>
     </div>
   </form>
-  {% elif initial %}<div class="empty-state"><strong>尚未載入數據</strong><p>建立空白草稿後即可匯入 CSV 或 Excel。</p><form method="post" action="{{ url_for('workspace.start_draft', exp_id=plugin.exp_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-small" type="submit">建立空白草稿並匯入</button></form></div>
-  {% else %}<div class="notice notice-info">目前為已保存版本。如需修改或重新匯入，請先建立重做草稿。</div>{% endif %}
-  <div class="button-row compact"><a class="text-link" href="{{ url_for('workspace.template_csv', exp_id=plugin.exp_id) }}">下載輸入範本 ↓</a>
+  {% elif initial %}<div class="empty-state"><strong>尚未載入數據</strong><p>建立草稿後即可上傳 CSV 或 Excel 檔案。</p><form method="post" action="{{ url_for('workspace.start_draft', exp_id=plugin.exp_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn-small" type="submit">建立新草稿並匯入</button></form></div>
+  {% else %}<div class="notice notice-info">目前為已儲存版本，如需修改資料請至「儲存與重做」建立重做草稿。</div>{% endif %}
+  <div class="button-row compact"><a class="text-link" href="{{ url_for('workspace.template_csv', exp_id=plugin.exp_id) }}">下載範本檔案 ↓</a>
     <form method="post" action="{{ url_for('workspace.start_demo', exp_id=plugin.exp_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="link-button" type="submit">載入示範資料</button></form></div>
-  {% if issues %}<div class="notice notice-warning" role="status"><strong>匯入檢查</strong><ul>{% for issue in issues %}<li>{{ '錯誤' if issue.severity == 'error' else '提醒' }}{% if issue.row %} · 來源檔第 {{ issue.row }} 列{% endif %}{% if issue.field %} · {{ issue.field }}{% endif %}：{{ issue.message }} {{ issue.suggestion }}</li>{% endfor %}</ul></div>{% endif %}
-  <div class="subheading"><div><h3>原始觀測資料</h3><p>生物重複與技術重複分開記錄；所有觀測保留。</p></div><span class="section-meta">RAW OBSERVATIONS</span></div>
-  {% if rows %}<div class="table-wrap observation-wrap"><table class="data-table"><thead><tr><th>列</th><th>樣本 ID</th><th>角色</th><th>生物重複</th><th>技術重複</th><th>已知濃度</th><th>稀釋倍數</th><th>觀測值</th><th>單位</th><th>孔位</th><th>時間</th><th>泳道</th><th>額外欄位</th></tr></thead><tbody id="observation-body"></tbody></table></div>
+  {% if issues %}<div class="notice notice-warning" role="status"><strong>匯入檢查提醒</strong><ul>{% for issue in issues %}<li>{{ '錯誤' if issue.severity == 'error' else '提醒' }}{% if issue.row %} · 第 {{ issue.row }} 列{% endif %}{% if issue.field %} · {{ issue.field }}{% endif %}：{{ issue.message }} {{ issue.suggestion }}</li>{% endfor %}</ul></div>{% endif %}
+  <div class="subheading"><div><h3>原始數據列表</h3></div></div>
+  {% if rows %}
+  <details id="raw-data-fold" class="ui-fold">
+    <summary>展開原始數據列表（共 {{ rows|length }} 筆）</summary>
+    <div class="table-wrap observation-wrap"><table class="data-table"><thead><tr><th>列</th><th>樣本編號</th><th>樣本類型</th><th>生物重複</th><th>技術重複</th><th>已知濃度</th><th>稀釋倍數</th><th>量測值</th><th>單位</th><th>孔位</th><th>時間</th><th>泳道</th><th>其他註記</th></tr></thead><tbody id="observation-body"></tbody></table></div>
     <div class="pagination"><button type="button" class="btn btn-outline btn-small" id="rows-prev">上一頁</button><span id="rows-page" aria-live="polite"></span><button type="button" class="btn btn-outline btn-small" id="rows-next">下一頁</button></div>
     <p id="row-location" class="muted" role="status"></p>
-  {% else %}<div class="empty-state"><strong>尚無觀測資料</strong><p>請先載入示範或上傳資料。</p></div>{% endif %}
+  </details>
+  {% else %}<div class="empty-state"><strong>目前沒有資料</strong><p>請先載入教學示範或上傳資料檔。</p></div>{% endif %}
 </section>

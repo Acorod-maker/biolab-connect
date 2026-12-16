@@ -1,12 +1,10 @@
 <section class="content-panel">
-  <div class="content-heading"><div><p class="eyebrow">05 / QUALITY REVIEW</p><h2>品質與差異</h2><p>檢查品質標記與缺失紀錄，不會自動刪除任何數據。</p></div></div>
+  <div class="content-heading"><div><p class="eyebrow">步驟 05</p><h2>品質與差異</h2><p>檢視數據異常提醒與缺少的欄位。</p></div></div>
   {% if summary %}
-    <h3>品質標記</h3>
-    {% if summary.quality_flags %}<div class="flag-list">{% for flag in summary.quality_flags %}<div class="flag flag-{{ flag.severity }}"><span class="severity-label">{{ {'info':'資訊', 'warning':'警告', 'blocker':'阻斷'}.get(flag.severity, flag.severity) }}</span><div><strong>{{ flag.code }}</strong><p>{{ flag.message }}</p>{% if flag.sample_id %}<button class="link-button sample-lookup" type="button" data-sample="{{ flag.sample_id }}">查看樣本 {{ flag.sample_id }} 的所有觀測 →</button>{% endif %}</div></div>{% endfor %}</div>
-    {% else %}<div class="empty-state compact-empty">此分析摘要未提供品質標記；不代表已完成所有品質驗證。</div>{% endif %}
-    <div class="section-rule"></div><h3>需要補充的欄位</h3>
-    {% if summary.missing_fields %}<ul>{% for field in summary.missing_fields %}<li><code>{{ field }}</code></li>{% endfor %}</ul>{% else %}<p class="muted">此摘要未列出缺失欄位。</p>{% endif %}
-  {% else %}<div class="empty-state"><strong>尚無品質分析摘要</strong><p>請先執行分析；沒有資料時不推測品質狀態。</p></div>{% endif %}
-  <div class="section-rule"></div><div class="subheading"><div><h3>跨組可比較性</h3><p>四態判斷由任務 2-1 的共用引擎提供。</p></div><span class="badge-plan">等待整合</span></div>
-  <div class="notice notice-info">目前沒有針對這個版本的正式跨組比較結果，不會自行推測。</div>
+    <h3>數據檢查結果</h3>
+    {% if summary.quality_flags %}<div class="flag-list">{% for flag in summary.quality_flags %}<div class="flag flag-{{ flag.severity }}"><span class="severity-label">{{ {'info':'提醒', 'warning':'注意', 'blocker':'需修正'}.get(flag.severity, flag.severity) }}</span><div><strong>{{ flag.code }}</strong><p>{{ flag.message }}</p>{% if flag.sample_id %}<button class="link-button sample-lookup" type="button" data-sample="{{ flag.sample_id }}">查看樣本 {{ flag.sample_id }} 的原始數據 →</button>{% endif %}</div></div>{% endfor %}</div>
+    {% else %}<div class="empty-state compact-empty">目前沒有異常提醒。</div>{% endif %}
+    <div class="section-rule"></div><h3>缺少的欄位</h3>
+    {% if summary.missing_fields %}<ul>{% for field in summary.missing_fields %}<li><code>{{ field }}</code></li>{% endfor %}</ul>{% else %}<p class="muted">目前沒有缺漏欄位。</p>{% endif %}
+  {% else %}<div class="empty-state"><strong>尚無品質檢查結果</strong><p>請先執行分析，即可檢視數據品質與缺漏欄位。</p></div>{% endif %}
 </section>

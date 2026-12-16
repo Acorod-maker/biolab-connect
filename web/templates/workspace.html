@@ -10,9 +10,9 @@
 </div>
 <div class="workbench workspace-layout" id="workbench">
   <aside class="sidebar" id="workspace-nav" aria-label="實驗導覽">
-    <div class="sidebar-top"><span>實驗工作區</span><small>EXPERIMENTS</small></div>
+    <div class="sidebar-top"><span>實驗工作區</span></div>
     <a class="sidebar-home" href="{{ url_for('home.index') }}">← 返回首頁目錄</a>
-    <div class="sidebar-label">實驗卡帶</div>
+    <div class="sidebar-label">所有實驗</div>
     {% for p in all_plugins %}
       <a href="{{ url_for('workspace.experiment_view', exp_id=p.exp_id) }}" class="experiment-nav {% if p.exp_id == plugin.exp_id %}active{% endif %}" {% if p.exp_id == plugin.exp_id %}aria-current="page"{% endif %}>
         <span>{{ "%02d"|format(p.card_number) }}</span><span>{{ p.title }}</span>
@@ -26,32 +26,31 @@
   <main class="main-area workspace-main" id="main-content">
     <div class="workspace-heading">
       <div>
-        <p class="eyebrow">EXPERIMENT {{ "%02d"|format(plugin.card_number) }} / 工作區</p>
+        <p class="eyebrow">實驗 {{ "%02d"|format(plugin.card_number) }}</p>
         <h1>{{ plugin.title }}</h1>
         <p>{{ plugin.core_question }}</p>
       </div>
       <div class="workspace-status">
-        <span class="{{ 'badge-open' if plugin.is_implemented else 'badge-plan' }}">{{ '第一版已開放' if plugin.is_implemented else '規劃中 · 預覽' }}</span>
-        <span class="badge-neutral">{% if initial %}尚未載入數據{% elif is_saved %}已保存版本{% elif meta.parent_run_id %}重做草稿{% elif summary %}已分析・未保存{% elif source_file %}已匯入・未分析{% else %}空白草稿{% endif %}</span>
+        <span class="{{ 'badge-open' if plugin.is_implemented else 'badge-plan' }}">{{ '第一版已開放' if plugin.is_implemented else '籌備中' }}</span>
+        <span class="badge-neutral">{% if initial %}尚未載入數據{% elif is_saved %}已儲存{% elif meta.parent_run_id %}重做草稿{% elif summary %}已分析・未儲存{% elif source_file %}已匯入・未分析{% else %}空白草稿{% endif %}</span>
       </div>
     </div>
     <div class="run-strip"><span>版本 <code>{{ meta.run_id or '尚未建立' }}</code></span><span>組別 <strong>{{ meta.group_id or '待確認' }}</strong></span>
       <span>來源 <strong>{% if initial or (draft_id and not rows) %}尚未載入{% elif is_saved %}{{ saved_source }}{% elif not meta.is_synthetic_demo %}使用者資料{% elif meta.run_id.startswith('DEMO') %}教學示範{% elif source_file %}{{ '合成資料衍生' if meta.parent_run_id else '使用者匯入合成資料' }}{% elif not meta.parent_run_id %}教學示範{% else %}示範衍生{% endif %}</strong></span>
     </div>
-    {% if not plugin.is_implemented %}<div class="notice notice-info">此卡帶為規格與示意圖預覽，尚未完成實驗專屬分析；不能作為科學結論。</div>{% endif %}
+    {% if not plugin.is_implemented %}<div class="notice notice-info">此卡帶為規格與示意圖預覽，尚未開放正式分析。</div>{% endif %}
     {% if analysis_display.notice %}<div class="notice notice-info">{{ analysis_display.notice }}</div>{% endif %}
-    {% if analysis_display.provenance %}<div class="muted">分析程式版本：{{ analysis_display.provenance.analysis_version }}（快照記錄；分析狀態請見圖表與計算）</div>{% endif %}
     {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="message-stack" aria-live="polite">
       {% for category, message in messages %}<div class="notice notice-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</div>{% endfor %}
     </div>{% endif %}{% endwith %}
     <div id="client-message" class="notice notice-warning" role="status" hidden></div>
-    {% if draft_id %}<div class="notice notice-info">這是尚未正式保存的本機草稿；保留目前網址可返回，重新載入不會切換成示範資料。</div>{% endif %}
-    <div id="stale-analysis" class="notice notice-warning" role="status" hidden>條件或待新增紀錄已變更；畫面上的圖表、結果與品質資訊仍屬於修改前的分析，請重新分析。</div>
+    {% if draft_id %}<div class="notice notice-info">目前為草稿狀態，分析完成後可至「儲存與重做」保存。</div>{% endif %}
+    <div id="stale-analysis" class="notice notice-warning" role="status" hidden>條件或紀錄已修改，請重新執行分析以更新圖表與結果。</div>
 
     {% if draft_id %}<form id="analysis-form" method="post" action="{{ url_for('workspace.update_draft', exp_id=plugin.exp_id, draft_id=draft_id, action='analyze') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="revision" value="{{ revision }}">
     </form>{% endif %}
-    {% set tab_names = ['原理與準備', '輸入數據', '條件與紀錄', '圖表與計算', '品質與差異', 'AI 追問紀錄', '保存與重做'] %}
+    {% set tab_names = ['原理與準備', '輸入數據', '條件與紀錄', '圖表與計算', '品質與差異', 'AI 提問紀錄', '儲存與重做'] %}
     <div class="tabs-scroll"><div class="tabs-bar" role="tablist" aria-label="實驗功能頁籤">
       {% for name in tab_names %}<button type="button" id="tab-button-{{ loop.index }}" class="tab-btn {% if loop.index == selected_tab %}active{% endif %}" role="tab" aria-selected="{{ 'true' if loop.index == selected_tab else 'false' }}" aria-controls="tab-{{ loop.index }}" tabindex="{{ '0' if loop.index == selected_tab else '-1' }}" data-tab="{{ loop.index }}"><span>{{ "%02d"|format(loop.index) }}</span>{{ name }}</button>{% endfor %}
     </div></div>
@@ -66,10 +65,20 @@
 
   <div id="assistant-column" class="assistant-column">
     {% if assistant and ai_safe %}<div id="assistant-ready">{% include "partials/ai_assistant.html" %}</div>
-    <aside id="assistant-stale" class="ai-panel" hidden><strong>二合一 AI 科學小助手</strong><p>條件已修改。既有 AI API 僅能讀取預設示範資料，暫不提供此草稿的回答。</p><span class="badge-plan">等待任務 2-2 整合</span></aside>
-    {% else %}<aside class="ai-panel"><div class="assistant-heading"><strong>二合一 AI 科學小助手</strong><span class="badge-plan">互動等待整合</span></div>
-      {% if assistant %}<div id="assistant-readonly"><strong>目前分析摘要的規則提示</strong><p>{{ assistant.observed_phenomenon }}</p><strong>引用證據</strong><ul>{% for evidence in assistant.evidence_citations %}<li>{{ evidence }}</li>{% endfor %}</ul><p>候選方向：{{ assistant.candidate_causes | join('、') }}</p></div>{% endif %}
-      <p>目前 AI API 僅讀取預設示範資料，不能代表此版本的證據；為避免誤導，暫停互動提問。</p><p class="muted">當任務 2-2 支援當前 Run 時，將在此提供引導排錯與自由提問。</p></aside>{% endif %}
+    <aside id="assistant-stale" class="ai-panel" hidden><strong>二合一 AI 科學小助手</strong><p>條件已修改，請先重新執行分析，再查看更新後的提示。</p></aside>
+    {% else %}<aside class="ai-panel"><div class="assistant-heading"><strong>二合一 AI 科學小助手</strong><span class="badge-plan">規則提示</span></div>
+      {% if assistant %}<div id="assistant-readonly">
+        <p><strong>目前發現：</strong>{{ assistant.observed_phenomenon }}</p>
+        <details class="inline-fold">
+          <summary>展開參考依據（{{ assistant.evidence_citations | length }} 筆）</summary>
+          <ul>{% for evidence in assistant.evidence_citations %}<li>{{ evidence }}</li>{% endfor %}</ul>
+        </details>
+        <details class="inline-fold">
+          <summary>展開可能原因（{{ assistant.candidate_causes | length }} 項）</summary>
+          <p>{{ assistant.candidate_causes | join('、') }}</p>
+        </details>
+      </div>{% endif %}
+      <p class="muted">目前顯示此版本的規則提示；如需互動排錯，可先查看教學示範。</p></aside>{% endif %}
   </div>
 </div>
 <script id="workspace-data" type="application/json">{{ {'rows': rows_data, 'payload': summary.plotly_payload if summary else {}, 'selectedTab': selected_tab, 'draftId': draft_id, 'revision': revision} | tojson }}</script>

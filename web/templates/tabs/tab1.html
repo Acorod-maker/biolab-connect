@@ -1,17 +1,23 @@
 <section class="content-panel">
-  <div class="content-heading"><div><p class="eyebrow">01 / GET STARTED</p><h2>原理與準備</h2><p>先理解實驗問題，再準備分析所需的資料。</p></div></div>
+  <div class="content-heading"><div><p class="eyebrow">步驟 01</p><h2>原理與準備</h2><p>快速了解實驗重點，並準備上傳資料。</p></div></div>
   <div class="principle-block"><span class="overline">一句話原理</span><p>{{ plugin.one_line_principle }}</p></div>
-  <div class="detail-grid">
-    <div><span class="overline">核心問題</span><p>{{ plugin.core_question }}</p></div>
-    <div><span class="overline">方法與支援範圍</span><p>{{ plugin.method_versions | join(' / ') }}</p>{% for method, description in plugin.method_descriptions|default({})|dictsort %}<p><strong>{{ method }}</strong>：{{ description }}</p>{% endfor %}</div>
-    <div><span class="overline">主要輸入</span><p>{{ plugin.input_summary }}</p></div>
-    <div><span class="overline">預期輸出</span><p>{{ plugin.output_summary }}</p></div>
-  </div>
+  <details class="ui-fold">
+    <summary>展開實驗詳細說明（核心問題、支援方法、輸入與輸出）</summary>
+    <div class="detail-grid">
+      <div><span class="overline">核心問題</span><p>{{ plugin.core_question }}</p></div>
+      <div><span class="overline">支援方法</span><p>{{ plugin.method_versions | join(' / ') }}</p>{% for method, description in plugin.method_descriptions|default({})|dictsort %}<p><strong>{{ method }}</strong>：{{ description }}</p>{% endfor %}</div>
+      <div><span class="overline">需要輸入</span><p>{{ plugin.input_summary }}</p></div>
+      <div><span class="overline">分析結果</span><p>{{ plugin.output_summary }}</p></div>
+    </div>
+  </details>
   <div class="section-rule"></div>
-  <div class="subheading"><div><h3>輸入範本欄位</h3><p>請依卡帶規格與共用觀測欄位準備資料。</p></div><a class="btn btn-outline btn-small" href="{{ url_for('workspace.template_csv', exp_id=plugin.exp_id) }}">下載 CSV 範本 ↓</a></div>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>欄位代碼</th><th>說明</th><th>填寫要求</th></tr></thead><tbody>
-    {% for col in plugin.get_template_columns() %}<tr><td><code>{{ col.name }}</code></td><td>{{ col.label }}</td><td>{{ col.required }}</td></tr>{% endfor %}
-  </tbody></table></div>
+  <div class="subheading"><div><h3>資料範本</h3><p>可先下載空白範本，依格式填入實驗數據。</p></div><a class="btn btn-outline btn-small" href="{{ url_for('workspace.template_csv', exp_id=plugin.exp_id) }}">下載 CSV 範本 ↓</a></div>
+  <details class="ui-fold">
+    <summary>展開欄位填寫說明（共 {{ plugin.get_template_columns()|length }} 欄）</summary>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>欄位名稱</th><th>說明</th><th>是否必填</th></tr></thead><tbody>
+      {% for col in plugin.get_template_columns() %}<tr><td><code>{{ col.name }}</code></td><td>{{ col.label }}</td><td>{{ col.required }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>
   <div class="section-actions"><form method="post" action="{{ url_for('workspace.start_demo', exp_id=plugin.exp_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn" type="submit">載入教學示範 →</button></form>
     <button class="btn btn-outline" type="button" data-go-tab="2">前往輸入數據</button></div>
 </section>

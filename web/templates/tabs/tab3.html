@@ -1,21 +1,26 @@
 <section class="content-panel">
-  <div class="content-heading"><div><p class="eyebrow">03 / CONDITIONS &amp; NOTES</p><h2>條件與紀錄</h2><p>只記錄已確認的條件；未知欄位可留空。</p></div></div>
-  {% if plugin.method_descriptions|default({}) %}<div class="notice notice-info">{% for method, description in plugin.method_descriptions|dictsort %}<div><strong>{{ method }}</strong>：{{ description }}</div>{% endfor %}</div>{% endif %}
-  {% if initial %}<div class="notice notice-info">請先載入示範或建立空白草稿。</div>{% elif is_saved %}<div class="notice notice-info">已保存版本為唯讀。如需更改條件，請在「保存與重做」建立新草稿。</div>{% elif not meta.is_synthetic_demo %}<div class="notice notice-warning">使用者匯入資料不會自動套用示範條件，請依實驗紀錄填寫。</div>{% endif %}
+  <div class="content-heading"><div><p class="eyebrow">步驟 03</p><h2>條件與紀錄</h2><p>填入已確認的實驗條件，不確定的欄位可留空。</p></div></div>
+  {% if plugin.method_descriptions|default({}) %}
+  <details class="ui-fold">
+    <summary>展開各方法說明</summary>
+    <div class="notice notice-info">{% for method, description in plugin.method_descriptions|dictsort %}<div><strong>{{ method }}</strong>：{{ description }}</div>{% endfor %}</div>
+  </details>
+  {% endif %}
+  {% if initial %}<div class="notice notice-info">請先載入教學示範或建立新草稿。</div>{% elif is_saved %}<div class="notice notice-info">已儲存版本無法直接修改；如需調整，請至「儲存與重做」建立重做草稿。</div>{% elif not meta.is_synthetic_demo %}<div class="notice notice-warning">請依實際實驗紀錄填寫條件。</div>{% endif %}
   <div class="form-grid">
     <div class="field"><label for="course-name">課程名稱 <span aria-hidden="true">*</span></label><input id="course-name" name="course_name" form="analysis-form" value="{{ meta.course_name }}" {% if not draft_id %}disabled{% endif %} required></div>
-    <div class="field"><label for="method-version">方法版本 <span aria-hidden="true">*</span></label><select id="method-version" name="method_version" form="analysis-form" {% if not draft_id %}disabled{% endif %} required><option value="">請選擇方法</option>{% for method in plugin.method_versions %}<option value="{{ method }}" {% if method == meta.method_version %}selected{% endif %}>{{ method }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="method-version">實驗方法 <span aria-hidden="true">*</span></label><select id="method-version" name="method_version" form="analysis-form" {% if not draft_id %}disabled{% endif %} required><option value="">請選擇方法</option>{% for method in plugin.method_versions %}<option value="{{ method }}" {% if method == meta.method_version %}selected{% endif %}>{{ method }}</option>{% endfor %}</select></div>
     {% for f in plugin.get_condition_fields() %}
     <div class="field"><label for="condition-{{ f.name }}">{{ f.label }}</label>
       {% if f.type == 'select' %}<select id="condition-{{ f.name }}" name="condition_{{ f.name }}" form="analysis-form" {% if not draft_id %}disabled{% endif %}><option value="">未確認</option>{% for opt in f.options %}<option value="{{ opt }}" {% if opt == meta.conditions.get(f.name) %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select>
       {% else %}<input id="condition-{{ f.name }}" type="{{ f.type }}" {% if f.type == 'number' %}step="any"{% endif %} name="condition_{{ f.name }}" form="analysis-form" value="{{ meta.conditions.get(f.name, '') if meta.conditions.get(f.name) is not none else '' }}" {% if not draft_id %}disabled{% endif %}>{% endif %}
     </div>{% endfor %}
   </div>
-  <div class="section-rule"></div><h3>操作事件與異常備註</h3>
+  <div class="section-rule"></div><h3>實驗過程紀錄</h3>
   {% if draft_id %}<div class="event-input"><div class="field grow"><label for="op-event-note">新增紀錄</label><input id="op-event-note" name="event_note" form="analysis-form" placeholder="例如：第二管重新混合"></div>
     <button type="button" class="btn btn-outline" onclick="startVoiceNote('op-event-note')">語音輸入</button>
     <button type="submit" class="btn btn-outline" form="analysis-form" formaction="{{ url_for('workspace.update_draft', exp_id=plugin.exp_id, draft_id=draft_id, action='record') }}">新增紀錄</button></div>{% endif %}
   {% if meta.operation_events %}<ul class="event-list">{% for event in meta.operation_events %}<li><time>{{ event.get('time', '時間未記錄') }}</time><span>{{ event.get('note', event) }}</span></li>{% endfor %}</ul>
-  {% else %}<div class="empty-state compact-empty">尚無操作事件紀錄。</div>{% endif %}
-  {% if draft_id %}<div class="section-actions"><button type="submit" class="btn btn-outline" form="analysis-form" formaction="{{ url_for('workspace.update_draft', exp_id=plugin.exp_id, draft_id=draft_id, action='update') }}">保存草稿條件</button><button type="submit" class="btn" form="analysis-form" {% if not plugin.is_implemented %}disabled title="卡帶分析尚未完成"{% endif %}>執行分析 →</button><span class="muted">分析將使用目前的條件與觀測資料。</span></div>{% endif %}
+  {% else %}<div class="empty-state compact-empty">目前沒有過程紀錄。</div>{% endif %}
+  {% if draft_id %}<div class="section-actions"><button type="submit" class="btn btn-outline" form="analysis-form" formaction="{{ url_for('workspace.update_draft', exp_id=plugin.exp_id, draft_id=draft_id, action='update') }}">暫存條件</button><button type="submit" class="btn" form="analysis-form" {% if not plugin.is_implemented %}disabled title="此實驗尚未開放分析"{% endif %}>執行分析 →</button></div>{% endif %}
 </section>

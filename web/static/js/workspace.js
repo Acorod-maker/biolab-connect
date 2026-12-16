@@ -127,13 +127,13 @@
   }
   const upload = document.getElementById("upload-form");
   if (upload) upload.addEventListener("submit", event => {
-    if (data.rows.length && !window.confirm("重新匯入會替換草稿中的觀測資料並使分析失效；尚未提交的表單輸入也可能遺失。確定繼續？")) {
+    if (data.rows.length && !window.confirm("重新匯入會覆蓋目前資料並需要重新分析，確定要繼續嗎？")) {
       event.preventDefault();
       return;
     }
     submitting = true;
     const button = upload.querySelector('button[type="submit"]');
-    button.textContent = "驗證中…";
+    button.textContent = "檢查中…";
     button.disabled = true;
   });
   document.querySelectorAll(".report-download").forEach(link => link.addEventListener("click", async event => {
@@ -146,7 +146,7 @@
       if (!response.ok || !disposition.toLowerCase().includes("attachment")) {
         const page = new DOMParser().parseFromString(await response.text(), "text/html");
         const message = page.querySelector(".message-stack .notice-error");
-        throw new Error(message ? message.textContent.trim() : "匯出失敗，請檢查資料庫或稍後重試。");
+        throw new Error(message ? message.textContent.trim() : "匯出失敗，請稍後再試。");
       }
       const blob = await response.blob();
       const filename = /filename="?([^";]+)"?/i.exec(disposition);
@@ -156,9 +156,9 @@
       download.download = filename ? filename[1] : "analysis";
       download.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = "已開始下載所選版本的報告。";
+      status.textContent = "已開始下載報告。";
     } catch (error) {
-      status.textContent = error.message || "匯出失敗，請檢查資料庫或稍後重試。";
+      status.textContent = error.message || "匯出失敗，請稍後再試。";
     }
   }));
 
@@ -197,15 +197,17 @@
     highlighted = new Set(indices);
     page = Math.floor(indices[0] / pageSize);
     selectTab(2);
+    const rawFold = document.getElementById("raw-data-fold");
+    if (rawFold) rawFold.open = true;
     renderRows();
-    document.getElementById("row-location").textContent = `${description}：共 ${highlighted.size} 筆；跨頁資料可使用頁面按鈕查看。`;
+    document.getElementById("row-location").textContent = `${description}：共 ${highlighted.size} 筆。`;
     document.getElementById(`observation-${indices[0]}`).scrollIntoView({block: "center", behavior: "smooth"});
     return true;
   }
   document.querySelectorAll(".sample-lookup").forEach(button => button.addEventListener("click", () => {
     const indices = data.rows.flatMap((row, index) => row.sample_id === button.dataset.sample ? [index] : []);
     if (!locate(indices, `樣本 ${button.dataset.sample}`)) {
-      message.textContent = "無法在目前觀測資料中找到此樣本。";
+      message.textContent = "在目前資料中找不到此樣本。";
       message.hidden = false;
     }
   }));
@@ -217,9 +219,9 @@
     if (Array.isArray(payload.figures)) figures.push(...payload.figures);
     plotContainer.replaceChildren();
     if (!figures.length) {
-      plotContainer.textContent = "此摘要未提供圖表。";
+      plotContainer.textContent = "目前沒有圖表資料。";
     } else if (!window.Plotly) {
-      plotContainer.textContent = "圖表載入失敗或目前離線；仍可查看下方結果表與摘要。";
+      plotContainer.textContent = "圖表暫時無法載入，仍可查看下方結果表。";
     } else {
       figures.forEach((figure, index) => {
         const title = figure && figure.title;
@@ -249,9 +251,9 @@
                 indices.push(matches[0]);
               }
             }
-            if (!locate(indices, "圖表關聯原始資料")) document.getElementById("plot-message").textContent = "此資料點沒有可靠且可唯一辨識的原始資料列資訊，無法定位。";
+            if (!locate(indices, "對應原始數據")) document.getElementById("plot-message").textContent = "此資料點無法對應到單一原始資料列。";
           });
-        }).catch(() => { element.textContent = "圖表無法顯示；請查看下方結果表與摘要。"; });
+        }).catch(() => { element.textContent = "圖表暫時無法顯示，請查看下方結果表。"; });
       });
     }
   }

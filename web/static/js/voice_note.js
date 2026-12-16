@@ -181,7 +181,7 @@
       network: "無法連線至瀏覽器語音辨識服務，可先直接手動編修或點選快速片語。",
       aborted: "已中止語音錄音。",
     };
-    return map[code] || `語音辨識發生錯誤（${code}），請重試或手動輸入。`;
+    return map[code] || "語音辨識發生錯誤，請重試或手動輸入。";
   }
 
   window.startVoiceNote = function (targetInputId, options) {
@@ -202,35 +202,34 @@
     backdrop.className = "bpv-backdrop";
     backdrop.setAttribute("role", "dialog");
     backdrop.setAttribute("aria-modal", "true");
-    backdrop.setAttribute("aria-label", "BioPrep-Voice 語音操作紀錄");
+    backdrop.setAttribute("aria-label", "語音輸入紀錄");
 
     backdrop.innerHTML = `
       <div class="bpv-dialog">
         <div class="bpv-header">
-          <h3>🎙️ BioPrep-Voice 語音操作紀錄</h3>
+          <h3>🎙️ 語音輸入紀錄</h3>
           <button type="button" class="bpv-close" data-bpv="close" aria-label="關閉">✕</button>
         </div>
         <div class="bpv-warn">
-          語音辨識結果僅供快速草擬，<strong>務必人工核對數值與專有名詞後</strong>再點擊「確認寫入操作紀錄」。
+          請先核對辨識文字與數值無誤，再點選「確認填入」。
         </div>
         <div class="bpv-status">
           <div><span class="bpv-dot" data-bpv="dot"></span><span data-bpv="status-text">準備就緒</span></div>
           <select data-bpv="lang" aria-label="辨識語言" style="padding:4px 8px; border:1px solid #cddada; border-radius:6px; background:#fff;">
-            <option value="zh-TW">繁體中文 (zh-TW)</option>
-            <option value="en-US">English (en-US)</option>
+            <option value="zh-TW">繁體中文</option>
+            <option value="en-US">英文</option>
           </select>
         </div>
-        <textarea class="bpv-textarea" data-bpv="text" placeholder="口述的實驗事件會即時顯示於此，也可直接手動修改..."></textarea>
+        <textarea class="bpv-textarea" data-bpv="text" placeholder="口述內容會即時顯示於此，也可直接修改..."></textarea>
         <div class="bpv-chips" data-bpv="chips"></div>
         <div class="bpv-options">
-          <label><input type="checkbox" data-bpv="timestamp" checked> 自動加上時間戳記（如 [${formatNowHHMM()}]）</label>
-          <span style="font-size:0.78rem; color:#687d85;">目標欄位：<code>${targetInputId}</code></span>
+          <label><input type="checkbox" data-bpv="timestamp" checked> 自動加上時間（如 [${formatNowHHMM()}]）</label>
         </div>
         <div class="bpv-actions">
           <button type="button" class="btn btn-outline btn-small" data-bpv="toggle-rec">開始錄音</button>
           <button type="button" class="btn btn-outline btn-small" data-bpv="clear">清空</button>
           <button type="button" class="btn btn-outline btn-small" data-bpv="close">取消</button>
-          <button type="button" class="btn btn-small" data-bpv="confirm">確認寫入操作紀錄</button>
+          <button type="button" class="btn btn-small" data-bpv="confirm">確認填入</button>
         </div>
       </div>
     `;
@@ -269,7 +268,7 @@
 
     function beginListening() {
       if (!isSupported) {
-        setListeningUI(false, "此瀏覽器未支援 Web Speech API，請改用 Chrome/Edge 或直接輸入／點選片語。");
+        setListeningUI(false, "目前瀏覽器不支援語音輸入，請改用 Chrome / Edge，或直接手動輸入。");
         return;
       }
       stopRecognition();
@@ -311,7 +310,7 @@
       rec.onend = function () {
         activeRecognition = null;
         if (dotEl.classList.contains("listening")) {
-          setListeningUI(false, "錄音結束，請核對下方文字後點擊「確認寫入操作紀錄」。");
+          setListeningUI(false, "錄音結束，請核對文字後點選「確認填入」。");
         }
       };
 
@@ -366,7 +365,7 @@
       beginListening();
     } else {
       toggleBtn.disabled = true;
-      setListeningUI(false, "此瀏覽器未支援 Web Speech API，請改用 Chrome/Edge 或手動輸入／點選快速片語。");
+      setListeningUI(false, "目前瀏覽器不支援語音輸入，請改用 Chrome / Edge，或直接手動輸入。");
       textEl.focus();
     }
   };

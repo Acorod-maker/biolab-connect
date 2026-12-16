@@ -1,38 +1,56 @@
 <section class="content-panel">
-  <div class="content-heading"><div><p class="eyebrow">07 / SAVE &amp; REDO</p><h2>保存與重做</h2><p>保存不可覆寫的分析快照，從歷史版本建立新的重做。</p></div></div>
+  <div class="content-heading"><div><p class="eyebrow">步驟 07</p><h2>儲存與重做</h2><p>儲存本次分析，或以此版本建立重做草稿。</p></div></div>
   <div class="version-details">
-    <div><span>目前版本</span><strong><code>{{ meta.run_id or '尚未建立' }}</code></strong></div><div><span>建立時間</span><strong>{{ meta.created_at or '尚未保存' }}</strong></div>
-    <div><span>父版本</span><strong>{% if meta.parent_run_id %}<a class="text-link" href="{{ url_for('workspace.run_view', exp_id=plugin.exp_id, run_id=meta.parent_run_id) }}">{{ meta.parent_run_id }}</a>{% else %}無{% endif %}</strong></div>
-    <div><span>分析快照</span><strong>{{ '已保存' if is_saved and summary else ('草稿分析' if summary else '尚無快照') }}</strong></div>
+    <div><span>目前版本</span><strong><code>{{ meta.run_id or '尚未建立' }}</code></strong></div><div><span>建立時間</span><strong>{{ meta.created_at or '尚未儲存' }}</strong></div>
+    <div><span>來源版本</span><strong>{% if meta.parent_run_id %}<a class="text-link" href="{{ url_for('workspace.run_view', exp_id=plugin.exp_id, run_id=meta.parent_run_id) }}">{{ meta.parent_run_id }}</a>{% else %}無{% endif %}</strong></div>
+    <div><span>分析狀態</span><strong>{{ '已儲存' if is_saved and summary else ('草稿已分析' if summary else '尚未分析') }}</strong></div>
   </div>
-  {% if draft_id %}<div class="section-actions"><button type="submit" class="btn" form="analysis-form" formaction="{{ url_for('workspace.update_draft', exp_id=plugin.exp_id, draft_id=draft_id, action='save') }}" {% if not summary or summary.status == 'error' or not plugin.is_implemented %}disabled{% endif %}>保存目前分析</button><span class="muted">變更條件後須先重新分析。</span></div>
+  {% if draft_id %}<div class="section-actions"><button type="submit" class="btn" form="analysis-form" formaction="{{ url_for('workspace.update_draft', exp_id=plugin.exp_id, draft_id=draft_id, action='save') }}" {% if not summary or summary.status == 'error' or not plugin.is_implemented %}disabled{% endif %}>儲存本次分析</button><span class="muted">修改條件後需先重新分析。</span></div>
   {% elif is_saved %}
   <div class="section-actions">
-    <div><a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='csv') }}">匯出原始觀測 CSV ↓</a><p class="muted">保留原始欄位，可重新匯入。</p></div>
-    <div>{% if summary and summary.result_table %}<a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='results-csv') }}">匯出分析結果 CSV ↓</a><p class="muted">結果數值與單位對照分欄保存，非原始觀測。</p>{% else %}<button class="btn btn-outline" type="button" disabled>匯出分析結果 CSV ↓</button><p class="muted">此版本沒有已保存的分析結果表。</p>{% endif %}</div>
-    <div><a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='xlsx') }}">匯出完整 Excel 報告 ↓</a><p class="muted">七個工作表，包含原始資料與分析明細。</p></div>
-    <div><a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='html') }}">匯出圖文 HTML 報告 ↓</a><p class="muted">包含可列印摘要與互動圖表。</p></div>
-  </div><p id="export-message" role="status" aria-live="polite"></p>
-  <div class="section-rule"></div><h3>從此版本建立重做</h3><p class="muted">將複製資料與條件為新草稿，原版本不會被修改。</p>
-  <form method="post" class="redo-form" action="{{ url_for('workspace.redo_run', exp_id=plugin.exp_id, run_id=meta.run_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="field grow"><label for="redo-reason">更動原因</label><input id="redo-reason" name="reason" required placeholder="請說明為何需要重做"></div><button class="btn" type="submit">建立重做草稿 →</button></form>
-  {% else %}<p class="muted">先載入或匯入資料並完成分析，再保存版本。</p>{% endif %}
-  {% if comparison %}
-  <div class="section-rule"></div><h3>與父版本的差異</h3><p class="muted">僅客觀呈現差異，不推論改善或因果。</p>
-  {% if comparison.multi_factor_warning %}<div class="notice notice-warning">{{ comparison.multi_factor_warning }}</div>{% endif %}
-  <p>方法：{{ comparison.method.old }} → {{ comparison.method.new }}</p>
-  <div class="table-wrap"><table class="data-table"><thead><tr><th>條件</th><th>狀態</th><th>父版本</th><th>目前版本</th></tr></thead><tbody>{% for c in comparison.conditions %}<tr><td>{{ c.field }}</td><td>{{ {'added':'新增','removed':'移除','changed':'變更','unchanged':'不變'}[c.status] }}</td><td>{{ c.old if c.old_present else '不存在' }}</td><td>{{ c.new if c.new_present else '不存在' }}</td></tr>{% endfor %}</tbody></table></div>
-  {% if comparison.observation_changes %}<p>觀測資料：新增 {{ comparison.observation_changes.added|length }} 種、移除 {{ comparison.observation_changes.removed|length }} 種；相同 {{ comparison.observation_changes.unchanged_count }} 筆。</p>{% endif %}
-  {% if comparison.metrics %}<h4>共同指標</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>指標</th><th>父版本</th><th>目前版本</th><th>差異</th><th>說明</th></tr></thead><tbody>{% for key, m in comparison.metrics.items() %}<tr><td>{{ key }}</td><td>{{ m.old }}</td><td>{{ m.new }}</td><td>{{ m.difference if m.difference is not none else '不比較' }} {{ m.unit or '' }}</td><td>{{ m.reason or '客觀差異' }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
-  <details><summary>更動原因與操作紀錄</summary>
-    {% if comparison.change_reasons %}<ul>{% for event in comparison.change_reasons %}<li>{{ event.get('time', '') }} {{ event.get('note', '') }}</li>{% endfor %}</ul>{% else %}<p class="muted">未記錄更動原因。</p>{% endif %}
-    <p>操作事件：新增 {{ comparison.operation_events.added|length }} 筆、移除 {{ comparison.operation_events.removed|length }} 筆。</p>
+    <a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='csv') }}">匯出原始數據 CSV ↓</a>
+    {% if summary and summary.result_table %}<a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='results-csv') }}">匯出分析結果 CSV ↓</a>{% else %}<button class="btn btn-outline" type="button" disabled>匯出分析結果 CSV ↓</button>{% endif %}
+    <a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='xlsx') }}">匯出完整 Excel 報告 ↓</a>
+    <a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='html') }}">匯出圖文 HTML 報告 ↓</a>
+  </div>
+  <details class="ui-fold">
+    <summary>展開匯出格式說明</summary>
+    <ul>
+      <li><strong>原始數據 CSV</strong>：保留原始欄位，可重新上傳使用。</li>
+      <li><strong>分析結果 CSV</strong>：匯出計算結果與單位對照。</li>
+      <li><strong>完整 Excel 報告</strong>：含原始數據、條件、計算結果與重做比較（7 個工作表）。</li>
+      <li><strong>圖文 HTML 報告</strong>：含摘要與互動圖表，可直接列印。</li>
+    </ul>
   </details>
-  {% if comparison.quality %}<details><summary>品質標記與缺失欄位變化</summary>
-    <p>狀態：{{ comparison.quality.old_status }} → {{ comparison.quality.new_status }}</p>
-    <p>新增品質標記：{% for flag in comparison.quality.added_flags %}{{ flag.code }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}；已不再出現：{% for flag in comparison.quality.resolved_flags %}{{ flag.code }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}。</p>
-    <p>新增缺失欄位：{{ comparison.quality.added_missing_fields|join('、') or '無' }}；已不再缺失：{{ comparison.quality.resolved_missing_fields|join('、') or '無' }}。</p>
-  </details>{% endif %}
+  <p id="export-message" role="status" aria-live="polite"></p>
+  <div class="section-rule"></div><h3>建立重做草稿</h3><p class="muted">複製目前資料與條件建立新草稿，不會更動原版本。</p>
+  <form method="post" class="redo-form" action="{{ url_for('workspace.redo_run', exp_id=plugin.exp_id, run_id=meta.run_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="field grow"><label for="redo-reason">重做原因</label><input id="redo-reason" name="reason" required placeholder="請簡述這次調整的原因"></div><button class="btn" type="submit">建立重做草稿 →</button></form>
+  {% else %}<p class="muted">請先載入或上傳資料並完成分析，再儲存版本。</p>{% endif %}
+  {% if comparison %}
+  <div class="section-rule"></div><h3>與前一版本的差異</h3>
+  {% if comparison.multi_factor_warning %}<div class="notice notice-warning">{{ comparison.multi_factor_warning }}</div>{% endif %}
+  <details class="ui-fold">
+    <summary>展開完整差異比較</summary>
+    <p>實驗方法：{{ comparison.method.old }} → {{ comparison.method.new }}</p>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>條件</th><th>變化</th><th>前一版本</th><th>目前版本</th></tr></thead><tbody>{% for c in comparison.conditions %}<tr><td>{{ c.field }}</td><td>{{ {'added':'新增','removed':'移除','changed':'變更','unchanged':'不變'}[c.status] }}</td><td>{{ c.old if c.old_present else '無' }}</td><td>{{ c.new if c.new_present else '無' }}</td></tr>{% endfor %}</tbody></table></div>
+    {% if comparison.observation_changes %}<p>原始數據：新增 {{ comparison.observation_changes.added|length }} 筆、移除 {{ comparison.observation_changes.removed|length }} 筆、未變動 {{ comparison.observation_changes.unchanged_count }} 筆。</p>{% endif %}
+    {% if comparison.metrics %}<h4>數值比較</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>指標</th><th>前一版本</th><th>目前版本</th><th>差異</th><th>說明</th></tr></thead><tbody>{% for key, m in comparison.metrics.items() %}<tr><td>{{ key }}</td><td>{{ m.old }}</td><td>{{ m.new }}</td><td>{{ m.difference if m.difference is not none else '不比較' }} {{ m.unit or '' }}</td><td>{{ m.reason or '數值差異' }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+    <details><summary>重做原因與過程紀錄</summary>
+      {% if comparison.change_reasons %}<ul>{% for event in comparison.change_reasons %}<li>{{ event.get('time', '') }} {{ event.get('note', '') }}</li>{% endfor %}</ul>{% else %}<p class="muted">未填寫重做原因。</p>{% endif %}
+      <p>過程紀錄：新增 {{ comparison.operation_events.added|length }} 筆、移除 {{ comparison.operation_events.removed|length }} 筆。</p>
+    </details>
+    {% if comparison.quality %}<details><summary>品質檢查與缺漏欄位變化</summary>
+      <p>狀態：{{ comparison.quality.old_status }} → {{ comparison.quality.new_status }}</p>
+      <p>新增提醒：{% for flag in comparison.quality.added_flags %}{{ flag.code }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}；已消除提醒：{% for flag in comparison.quality.resolved_flags %}{{ flag.code }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}。</p>
+      <p>新增缺漏欄位：{{ comparison.quality.added_missing_fields|join('、') or '無' }}；已補齊欄位：{{ comparison.quality.resolved_missing_fields|join('、') or '無' }}。</p>
+    </details>{% endif %}
+  </details>
   {% endif %}
-  <div class="section-rule"></div><div class="subheading"><div><h3>歷史版本</h3><p>顯示此實驗最近保存的版本。</p></div><span class="section-meta">{{ history|length }} VERSIONS</span></div>
-  {% if history %}<div class="table-wrap"><table class="data-table"><thead><tr><th>版本</th><th>組別</th><th>建立時間</th><th>來源</th><th></th></tr></thead><tbody>{% for item in history %}{% set record = item.meta %}<tr><td><code>{{ record.run_id }}</code></td><td>{{ record.group_id }}</td><td>{{ record.created_at or '未記錄' }}</td><td>{% if not record.is_synthetic_demo %}使用者資料{% elif record.run_id.startswith('DEMO') %}教學示範{% elif item.has_source_file %}{{ '合成資料衍生' if record.parent_run_id else '使用者匯入合成資料' }}{% else %}示範衍生{% endif %}</td><td><a class="text-link" href="{{ url_for('workspace.run_view', exp_id=plugin.exp_id, run_id=record.run_id) }}">開啟 →</a></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state compact-empty">此實驗尚無保存的版本。</div>{% endif %}
+  <div class="section-rule"></div><div class="subheading"><div><h3>歷史版本</h3></div><span class="section-meta">共 {{ history|length }} 筆</span></div>
+  {% if history %}
+  <details class="ui-fold">
+    <summary>展開歷史版本紀錄（共 {{ history|length }} 筆）</summary>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>版本編號</th><th>組別</th><th>建立時間</th><th>資料來源</th><th></th></tr></thead><tbody>{% for item in history %}{% set record = item.meta %}<tr><td><code>{{ record.run_id }}</code></td><td>{{ record.group_id }}</td><td>{{ record.created_at or '未記錄' }}</td><td>{% if not record.is_synthetic_demo %}使用者資料{% elif record.run_id.startswith('DEMO') %}教學示範{% elif item.has_source_file %}{{ '示範資料重做' if record.parent_run_id else '匯入的示範資料' }}{% else %}示範重做{% endif %}</td><td><a class="text-link" href="{{ url_for('workspace.run_view', exp_id=plugin.exp_id, run_id=record.run_id) }}">開啟 →</a></td></tr>{% endfor %}</tbody></table></div>
+  </details>
+  {% else %}<div class="empty-state compact-empty">此實驗目前沒有已儲存的版本。</div>{% endif %}
 </section>
