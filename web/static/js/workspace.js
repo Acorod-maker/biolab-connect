@@ -36,14 +36,37 @@
     });
   });
   document.querySelectorAll("[data-go-tab]").forEach(button => button.addEventListener("click", () => selectTab(Number(button.dataset.goTab), true)));
-  [["toggle-nav", "sidebar-collapsed"], ["toggle-ai", "ai-collapsed"]].forEach(([id, className]) => {
-    const button = document.getElementById(id);
-    button.addEventListener("click", () => {
-      const closed = layout.classList.toggle(className);
-      button.setAttribute("aria-expanded", String(!closed));
+  const navDrawer = document.getElementById("workspace-nav");
+  const navBackdrop = document.getElementById("nav-backdrop");
+  const navToggle = document.getElementById("toggle-nav");
+  const navEdgeHandle = document.getElementById("drawer-edge-handle");
+  const navClose = document.getElementById("close-nav");
+  function setDrawerOpen(open) {
+    layout.classList.toggle("drawer-open", open);
+    if (navDrawer) navDrawer.setAttribute("aria-hidden", String(!open));
+    if (navBackdrop) navBackdrop.hidden = !open;
+    [navToggle, navEdgeHandle].forEach(btn => {
+      if (btn) btn.setAttribute("aria-expanded", String(open));
+    });
+  }
+  if (navToggle) navToggle.addEventListener("click", () => setDrawerOpen(!layout.classList.contains("drawer-open")));
+  if (navEdgeHandle) navEdgeHandle.addEventListener("click", () => setDrawerOpen(true));
+  if (navClose) navClose.addEventListener("click", () => setDrawerOpen(false));
+  if (navBackdrop) navBackdrop.addEventListener("click", () => setDrawerOpen(false));
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && layout.classList.contains("drawer-open")) {
+      setDrawerOpen(false);
+      if (navToggle) navToggle.focus();
+    }
+  });
+  const aiToggle = document.getElementById("toggle-ai");
+  if (aiToggle) {
+    aiToggle.addEventListener("click", () => {
+      const closed = layout.classList.toggle("ai-collapsed");
+      aiToggle.setAttribute("aria-expanded", String(!closed));
       window.setTimeout(resizePlots, 30);
     });
-  });
+  }
   window.addEventListener("resize", resizePlots);
   if ("ResizeObserver" in window) new ResizeObserver(resizePlots).observe(document.querySelector(".workspace-main"));
 

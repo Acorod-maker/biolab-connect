@@ -9,6 +9,7 @@
 </head>
 <body>
   <a class="skip-link" href="#main-content">跳至主要內容</a>
+  {% block topbar %}
   <header class="topbar">
     <a class="brand" href="{{ url_for('home.index') }}">
       <span class="brand-symbol" aria-hidden="true">B<span>+</span></span>
@@ -21,6 +22,7 @@
     </nav>
     <span class="topbar-caption">生化實驗學習平台</span>
   </header>
+  {% endblock %}
   {% block body %}{% endblock %}
   <script src="{{ url_for('static', filename='js/voice_note.js') }}"></script>
   {% block scripts %}{% endblock %}

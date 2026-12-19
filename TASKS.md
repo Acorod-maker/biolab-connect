@@ -11,7 +11,7 @@
 
 | 編號 | 任務名稱 | 狀態 | 認領人 | 獨佔修改路徑（只准改這裡） | 驗收標準 |
 | :--- | :--- | :---: | :---: | :--- | :--- |
-| **`1-1`** | **首頁與共用七頁籤網頁外殼** | `✅ 已完成` | 廖柏賢 | `web/routes_home.py`<br>`web/routes_workspace.py`<br>`web/templates/base.html`<br>`web/templates/home.html`<br>`web/templates/workspace.html`<br>`web/templates/tabs/`<br>`web/static/` | 首頁顯示九大實驗卡片（區分已開放／規劃中）與一鍵載入示範；實驗頁呈現統一三欄式工作桌與七頁籤切換、Plotly 圖表渲染與點圖反查原始列。 |
+| **`1-1`** | **首頁與共用七頁籤網頁外殼** | `✅ 已完成` | 廖柏賢、陳元安 | `web/routes_home.py`<br>`web/routes_workspace.py`<br>`web/templates/base.html`<br>`web/templates/home.html`<br>`web/templates/workspace.html`<br>`web/templates/tabs/`<br>`web/static/` | 首頁顯示九大實驗卡片（區分已開放／規劃中）與一鍵載入示範；實驗頁整合單一精簡頂欄、左側滑出式導覽抽屜、七頁籤切換、Plotly 圖表渲染與點圖反查原始列。 |
 | **`1-2`** | **通用匯入、SQLite 儲存與重做／匯出底座** | `✅ 已完成` | 廖柏賢 | `core/ingest/`<br>`core/redo/`<br>`web/db.py`<br>`tests/test_ingest_redo.py` | 支援 CSV/Excel 讀取與必備欄位檢查（區分 `biological_repeat_id` 與 `technical_repeat_id`）；每次儲存產生新 `run_id` 不覆寫原檔；支援重做前後條件比對與報告匯出。 |
 
 ---

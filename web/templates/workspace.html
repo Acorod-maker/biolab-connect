@@ -1,16 +1,30 @@
 {% extends "base.html" %}
 {% block title %}{{ plugin.title }}｜BioLab Connect{% endblock %}
-{% block body %}
-<div class="workspace-toolbar">
-  <div class="breadcrumbs"><a href="{{ url_for('home.index') }}">實驗目錄</a><span>/</span><strong>{{ plugin.title }}</strong></div>
+{% block topbar %}
+<header class="topbar workspace-topbar">
+  <div class="workspace-topbar-left">
+    <button class="icon-button" type="button" id="toggle-nav" aria-label="展開或收合實驗導覽" aria-controls="workspace-nav" aria-expanded="false">☰ <span>實驗導覽</span></button>
+    <a class="brand brand-compact" href="{{ url_for('home.index') }}">
+      <span class="brand-symbol" aria-hidden="true">B<span>+</span></span>
+      <span>BioLab <strong>Connect</strong></span>
+    </a>
+    <div class="breadcrumbs"><span aria-hidden="true">/</span><strong>{{ plugin.title }}</strong></div>
+  </div>
   <div class="toolbar-actions">
-    <button class="icon-button" type="button" id="toggle-nav" aria-label="展開或收合實驗導覽" aria-controls="workspace-nav" aria-expanded="true">☰ <span>實驗導覽</span></button>
+    <a class="icon-button topbar-tool-link" href="{{ url_for('prep.prep_view') }}">配液工具 <span aria-hidden="true">↗</span></a>
     <button class="icon-button" type="button" id="toggle-ai" aria-label="展開或收合 AI 小助手" aria-controls="assistant-column" aria-expanded="true">✦ <span>AI 小助手</span></button>
   </div>
-</div>
+</header>
+{% endblock %}
+{% block body %}
 <div class="workbench workspace-layout" id="workbench">
-  <aside class="sidebar" id="workspace-nav" aria-label="實驗導覽">
-    <div class="sidebar-top"><span>實驗工作區</span></div>
+  <div class="drawer-backdrop" id="nav-backdrop" hidden></div>
+  <button class="drawer-edge-handle" type="button" id="drawer-edge-handle" aria-label="展開側邊實驗導覽" aria-controls="workspace-nav" aria-expanded="false" title="展開實驗導覽"><span aria-hidden="true">›</span></button>
+  <aside class="sidebar workspace-drawer" id="workspace-nav" aria-label="實驗導覽" aria-hidden="true">
+    <div class="sidebar-top">
+      <span>實驗導覽</span>
+      <button class="drawer-close" type="button" id="close-nav" aria-label="收合實驗導覽">✕</button>
+    </div>
     <a class="sidebar-home" href="{{ url_for('home.index') }}">← 返回首頁目錄</a>
     <div class="sidebar-label">所有實驗</div>
     {% for p in all_plugins %}
