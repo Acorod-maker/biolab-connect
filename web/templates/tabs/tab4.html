@@ -8,9 +8,19 @@
   <div class="content-heading"><div><p class="eyebrow">步驟 04</p><h2>圖表與計算</h2></div>
     {% if summary %}<span class="badge-neutral">{% if summary.status == 'ok' %}分析完成{% elif summary.status == 'needs_info' %}資料不足（needs_info）{% elif summary.status == 'error' %}分析失敗{% else %}{{ summary.status }}{% endif %}</span>{% endif %}</div>
   {% if summary %}
-    {% if summary.status == 'needs_info' %}<div class="notice notice-warning">分析資料不足{% if summary.missing_fields %}，缺少：{{ summary.missing_fields | join('、') }}{% endif %}，以下僅顯示目前可計算的部分結果。</div>{% elif summary.status == 'error' %}<div class="notice notice-error" role="alert">分析失敗，請至「品質與差異」確認問題與缺少的欄位。</div>{% endif %}
+    {% if summary.status == 'needs_info' %}
+      <div class="notice notice-warning">分析資料不足{% if summary.missing_fields %}，缺少：{% for f in summary.missing_fields %}{{ field_labels.get(f, f) }}（{{ f }}）{% if not loop.last %}、{% endif %}{% endfor %}{% endif %}，以下僅顯示目前可計算的部分結果。{% if draft_id %} <button type="button" class="link-button" data-go-tab="2">回 02 補填欄位 →</button>{% endif %}</div>
+    {% elif summary.status == 'error' %}
+      <div class="notice notice-error" role="alert">分析失敗，請至「05 品質與差異」確認問題與缺少的欄位。</div>
+    {% endif %}
+    {% if quality_issue_count > 0 %}
+      <div class="notice notice-info" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <span>本次分析有 <strong>{{ quality_issue_count }}</strong> 項細節提醒或缺少欄位，建議一併確認。</span>
+        <button type="button" class="btn btn-outline btn-small" data-go-tab="5">查看 05 品質與差異 →</button>
+      </div>
+    {% endif %}
     <h3>關鍵結果</h3><div class="metric-grid">{% for item in display.summary %}<div class="metric-item"><span>{{ item.label }}</span><strong>{{ render_value(item.node) }}</strong>{% if item.description %}<small>{{ item.description }}</small>{% endif %}</div>{% else %}<div class="metric-item">目前沒有統計摘要。</div>{% endfor %}</div>
-    <div class="subheading"><div><h3>互動圖表</h3><p>點選圖上資料點可查看對應原始數據。</p></div></div>
+    <div class="subheading"><div><h3>互動圖表</h3><p>點選圖上資料點可查看對應原始數據；移至圖表右上角可點相機圖示下載圖片。</p></div></div>
     <div id="plot-container"><div class="loading-state">正在載入圖表…</div></div>
     <p id="plot-message" class="muted" role="status"></p>
     <div class="subheading"><div><h3>樣本分析結果表</h3></div></div>
@@ -21,5 +31,8 @@
       {% for item in display.details %}<details class="analysis-detail"><summary>{{ item.label }}</summary>{% if item.description %}<p>{{ item.description }}</p>{% endif %}{{ render_value(item.node) }}</details>{% endfor %}
     {% endif %}
     <div class="conclusions"><div><span>01</span><strong>算到什麼</strong><p>{{ summary.three_sentences.what_calculated }}</p></div><div><span>02</span><strong>根據什麼</strong><p>{{ summary.three_sentences.based_on_what }}</p></div><div><span>03</span><strong>不能說什麼</strong><p>{{ summary.three_sentences.what_cannot_claim }}</p></div></div>
+    <div class="section-actions">
+      <button type="button" class="btn btn-outline" data-go-tab="7">{{ '前往 07 儲存並匯出報告 →' if draft_id else '前往 07 匯出報告或重做 →' }}</button>
+    </div>
   {% else %}<div class="empty-state"><strong>尚無分析結果</strong><p>請先確認實驗條件並執行分析。</p>{% if draft_id %}<button type="button" class="btn btn-outline btn-small" data-go-tab="3">前往填寫條件</button>{% endif %}</div>{% endif %}
 </section>

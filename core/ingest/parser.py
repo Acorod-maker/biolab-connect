@@ -31,6 +31,144 @@ REPORT_ESCAPE_COLUMN = "__biolab_csv_escaped_fields_v1"
 _TEXT_FIELDS = REQUIRED_COLUMNS - {"value"} | {"well_pos", "lane_id"}
 _NUMERIC_FIELDS = {"value", "known_conc", "dilution_factor", "time_min"}
 
+SAMPLE_ROLE_ALIASES: dict[str, SampleRole] = {
+    "blank": "blank",
+    "空白": "blank",
+    "空白組": "blank",
+    "空白對照": "blank",
+    "standard": "standard",
+    "std": "standard",
+    "標準": "standard",
+    "標準品": "standard",
+    "標準曲線": "standard",
+    "unknown": "unknown",
+    "sample": "unknown",
+    "未知": "unknown",
+    "未知樣本": "unknown",
+    "樣本": "unknown",
+    "待測": "unknown",
+    "待測樣本": "unknown",
+    "positive_ctrl": "positive_ctrl",
+    "positive_control": "positive_ctrl",
+    "positive": "positive_ctrl",
+    "pos": "positive_ctrl",
+    "陽性對照": "positive_ctrl",
+    "正對照": "positive_ctrl",
+    "negative_ctrl": "negative_ctrl",
+    "negative_control": "negative_ctrl",
+    "negative": "negative_ctrl",
+    "neg": "negative_ctrl",
+    "ntc": "negative_ctrl",
+    "陰性對照": "negative_ctrl",
+    "負對照": "negative_ctrl",
+    "無模板": "negative_ctrl",
+    "無模板對照": "negative_ctrl",
+    "marker": "marker",
+    "ladder": "marker",
+    "分子量標準": "marker",
+    "分子量標記": "marker",
+    "電泳標準": "marker",
+    "reference": "reference",
+    "ref": "reference",
+    "參考": "reference",
+    "參考樣本": "reference",
+    "參考基因": "reference",
+    "內參": "reference",
+    "內參蛋白": "reference",
+    "校正組": "reference",
+}
+
+FRIENDLY_HEADER_ALIASES: dict[str, str] = {
+    "組別": "group_id",
+    "組別編號": "group_id",
+    "樣本編號": "sample_id",
+    "樣本名稱": "sample_id",
+    "樣本id": "sample_id",
+    "樣本": "sample_id",
+    "sample": "sample_id",
+    "樣本類型": "sample_role",
+    "樣本角色": "sample_role",
+    "角色": "sample_role",
+    "類型": "sample_role",
+    "role": "sample_role",
+    "生物重複": "biological_repeat_id",
+    "生物重複編號": "biological_repeat_id",
+    "獨立生物重複": "biological_repeat_id",
+    "獨立樣本": "biological_repeat_id",
+    "bio_repeat": "biological_repeat_id",
+    "技術重複": "technical_repeat_id",
+    "技術重複編號": "technical_repeat_id",
+    "技術重測": "technical_repeat_id",
+    "重測編號": "technical_repeat_id",
+    "tech_repeat": "technical_repeat_id",
+    "量測值": "value",
+    "吸光值": "value",
+    "數值": "value",
+    "讀值": "value",
+    "訊號值": "value",
+    "od": "value",
+    "遷移距離": "value",
+    "距離": "value",
+    "距離(mm)": "value",
+    "距離（mm）": "value",
+    "migration": "value",
+    "rf": "value",
+    "單位": "unit",
+    "訊號單位": "unit",
+    "量測單位": "unit",
+    "距離單位": "unit",
+    "已知濃度": "known_conc",
+    "標準濃度": "known_conc",
+    "濃度": "known_conc",
+    "conc": "known_conc",
+    "bp": "known_conc",
+    "片段大小": "known_conc",
+    "片段大小(bp)": "known_conc",
+    "片段長度": "known_conc",
+    "ladder大小": "known_conc",
+    "ladder(bp)": "known_conc",
+    "ladder_bp": "known_conc",
+    "條帶編號": "sample_id",
+    "稀釋倍數": "dilution_factor",
+    "稀釋倍率": "dilution_factor",
+    "dilution": "dilution_factor",
+    "孔位": "well_pos",
+    "well": "well_pos",
+    "時間": "time_min",
+    "時間(分)": "time_min",
+    "時間（分）": "time_min",
+    "time": "time_min",
+    "泳道": "lane_id",
+    "泳道編號": "lane_id",
+    "lane": "lane_id",
+    "其他註記": "extra",
+    "備註json": "extra",
+}
+
+
+def infer_column_mapping(
+    headers: list[str],
+    explicit_mapping: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """將常見中文／友善欄名自動對應至標準欄位，並保留使用者明確指定的對應。"""
+    cleaned_headers = [str(h).strip() for h in headers if str(h).strip()]
+    existing = set(cleaned_headers)
+    merged: dict[str, str] = {}
+    used_targets = set(cleaned_headers) & (REQUIRED_COLUMNS | OPTIONAL_COLUMNS)
+    for src, dst in (explicit_mapping or {}).items():
+        s, d = str(src).strip(), str(dst).strip()
+        if s and d and s in existing and s != d:
+            merged[s] = d
+            used_targets.add(d)
+    for h in cleaned_headers:
+        if h in merged or h in REQUIRED_COLUMNS or h in OPTIONAL_COLUMNS:
+            continue
+        target = FRIENDLY_HEADER_ALIASES.get(h.lower().replace(" ", ""))
+        if target and target not in used_targets:
+            merged[h] = target
+            used_targets.add(target)
+    return merged
+
 
 @dataclass(frozen=True)
 class ValidationIssue:
@@ -239,8 +377,19 @@ def import_observations(
                 cells[key] = number
             except (TypeError, ValueError, OverflowError):
                 _issue(result, row_number, key, f"第 {row_number} 列的 {key} 無法辨識為有效數值。", "請檢查該儲存格，勿使用 NaN 或 Infinity。")
-        if cells.get("sample_role") and cells["sample_role"] not in get_args(SampleRole):
-            _issue(result, row_number, "sample_role", f"第 {row_number} 列的 sample_role 不合法。", f"請使用：{', '.join(get_args(SampleRole))}。")
+        if cells.get("sample_role"):
+            raw_role = str(cells["sample_role"]).strip()
+            normalized_role = SAMPLE_ROLE_ALIASES.get(raw_role) or SAMPLE_ROLE_ALIASES.get(raw_role.lower())
+            if normalized_role is not None:
+                cells["sample_role"] = normalized_role
+            elif raw_role not in get_args(SampleRole):
+                _issue(
+                    result,
+                    row_number,
+                    "sample_role",
+                    f"第 {row_number} 列的樣本類型「{raw_role}」無法辨識。",
+                    "請填寫 blank(空白)、standard(標準品)、unknown(未知樣本)、positive_ctrl(陽性對照)、negative_ctrl(陰性對照)、marker(分子量標準) 或 reference(參考/內參)。",
+                )
         for spec in specs:
             key = spec.get("name", "").strip()
             if key and spec.get("required", "").strip() == "必填" and _blank(cells.get(key)):

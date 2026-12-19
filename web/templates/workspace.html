@@ -11,7 +11,7 @@
     <div class="breadcrumbs"><span aria-hidden="true">/</span><strong>{{ plugin.title }}</strong></div>
   </div>
   <div class="toolbar-actions">
-    <a class="icon-button topbar-tool-link" href="{{ url_for('prep.prep_view') }}">配液工具 <span aria-hidden="true">↗</span></a>
+    <a class="icon-button topbar-tool-link" href="{{ url_for('prep.prep_view') }}" target="_blank" rel="noopener noreferrer" title="以新分頁開啟配液計算器，不會中斷目前分析">配液工具 <span aria-hidden="true">↗</span></a>
     <button class="icon-button" type="button" id="toggle-ai" aria-label="展開或收合 AI 小助手" aria-controls="assistant-column" aria-expanded="true">✦ <span>AI 小助手</span></button>
   </div>
 </header>
@@ -44,14 +44,13 @@
         <h1>{{ plugin.title }}</h1>
         <p>{{ plugin.core_question }}</p>
       </div>
-      <div class="workspace-status">
-        <span class="{{ 'badge-open' if plugin.is_implemented else 'badge-plan' }}">{{ '第一版已開放' if plugin.is_implemented else '籌備中' }}</span>
-        <span class="badge-neutral">{% if initial %}尚未載入數據{% elif is_saved %}已儲存{% elif meta.parent_run_id %}重做草稿{% elif summary %}已分析・未儲存{% elif source_file %}已匯入・未分析{% else %}空白草稿{% endif %}</span>
-      </div>
+      <span class="sr-only">{{ '第一版已開放' if plugin.is_implemented else '籌備中' }}</span>
     </div>
-    <div class="run-strip"><span>版本 <code>{{ meta.run_id or '尚未建立' }}</code></span><span>組別 <strong>{{ meta.group_id or '待確認' }}</strong></span>
-      <span>來源 <strong>{% if initial or (draft_id and not rows) %}尚未載入{% elif is_saved %}{{ saved_source }}{% elif not meta.is_synthetic_demo %}使用者資料{% elif meta.run_id.startswith('DEMO') %}教學示範{% elif source_file %}{{ '合成資料衍生' if meta.parent_run_id else '使用者匯入合成資料' }}{% elif not meta.parent_run_id %}教學示範{% else %}示範衍生{% endif %}</strong></span>
+    {% if not initial %}
+    <div class="run-strip">{% if is_saved %}<span>編號 <code>{{ meta.run_id }}</code></span>{% endif %}<span>組別 <strong>{{ meta.group_id or '待確認' }}</strong></span>
+      <span>來源 <strong>{% if draft_id and not rows %}尚未載入{% elif is_saved %}{{ saved_source }}{% elif not meta.is_synthetic_demo %}使用者資料{% elif meta.run_id.startswith('DEMO') %}教學示範{% elif source_file %}{{ '合成資料衍生' if meta.parent_run_id else '使用者匯入合成資料' }}{% elif not meta.parent_run_id %}教學示範{% else %}示範衍生{% endif %}</strong></span>
     </div>
+    {% endif %}
     {% if not plugin.is_implemented %}<div class="notice notice-info">此卡帶為規格與示意圖預覽，尚未開放正式分析。</div>{% endif %}
     {% if analysis_display.notice %}<div class="notice notice-info">{{ analysis_display.notice }}</div>{% endif %}
     {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="message-stack" aria-live="polite">
@@ -66,35 +65,33 @@
     </form>{% endif %}
     {% set tab_names = ['原理與準備', '輸入數據', '條件與紀錄', '圖表與計算', '品質與差異', 'AI 提問紀錄', '儲存與重做'] %}
     <div class="tabs-scroll"><div class="tabs-bar" role="tablist" aria-label="實驗功能頁籤">
-      {% for name in tab_names %}<button type="button" id="tab-button-{{ loop.index }}" class="tab-btn {% if loop.index == selected_tab %}active{% endif %}" role="tab" aria-selected="{{ 'true' if loop.index == selected_tab else 'false' }}" aria-controls="tab-{{ loop.index }}" tabindex="{{ '0' if loop.index == selected_tab else '-1' }}" data-tab="{{ loop.index }}"><span>{{ "%02d"|format(loop.index) }}</span>{{ name }}</button>{% endfor %}
+      {% for name in tab_names %}<button type="button" id="tab-button-{{ loop.index }}" class="tab-btn {% if loop.index == selected_tab %}active{% endif %}" role="tab" aria-selected="{{ 'true' if loop.index == selected_tab else 'false' }}" aria-controls="tab-{{ loop.index }}" tabindex="{{ '0' if loop.index == selected_tab else '-1' }}" data-tab="{{ loop.index }}"><span>{{ "%02d"|format(loop.index) }}</span>{{ name }}{% if loop.index == 2 and rows %}<em class="tab-dot tab-dot-ok" title="已有資料">✓</em>{% elif loop.index == 4 and summary %}<em class="tab-dot tab-dot-ok" title="已完成分析">✓</em>{% elif loop.index == 5 and quality_issue_count > 0 %}<em class="tab-pill-warn" title="有 {{ quality_issue_count }} 項品質提醒或缺失欄位">{{ quality_issue_count }}</em>{% elif loop.index == 6 %}<em class="tab-pill-neutral" id="tab6-count-badge" {% if not ai_history %}hidden{% endif %}>{{ ai_history|length }}</em>{% endif %}</button>{% endfor %}
     </div></div>
-    <div id="tab-1" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-1" {% if selected_tab != 1 %}hidden{% endif %}>{% include "tabs/tab1.html" %}</div>
-    <div id="tab-2" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-2" {% if selected_tab != 2 %}hidden{% endif %}>{% include "tabs/tab2.html" %}</div>
-    <div id="tab-3" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-3" {% if selected_tab != 3 %}hidden{% endif %}>{% include "tabs/tab3.html" %}</div>
-    <div id="tab-4" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-4" {% if selected_tab != 4 %}hidden{% endif %}>{% include "tabs/tab4.html" %}</div>
-    <div id="tab-5" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-5" {% if selected_tab != 5 %}hidden{% endif %}>{% include "tabs/tab5.html" %}</div>
-    <div id="tab-6" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-6" {% if selected_tab != 6 %}hidden{% endif %}>{% include "tabs/tab6.html" %}</div>
-    <div id="tab-7" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-7" {% if selected_tab != 7 %}hidden{% endif %}>{% include "tabs/tab7.html" %}</div>
+    {% for name in tab_names %}
+    <div id="tab-{{ loop.index }}" class="tab-pane" role="tabpanel" aria-labelledby="tab-button-{{ loop.index }}" {% if selected_tab != loop.index %}hidden{% endif %}>
+      {% include "tabs/tab" ~ loop.index ~ ".html" %}
+      <nav class="step-pager" aria-label="步驟切換">
+        {% if loop.index > 1 %}
+          <button type="button" class="step-pager-btn" data-go-tab="{{ loop.index - 1 }}" data-scroll-top="1">← 上一步：{{ "%02d"|format(loop.index - 1) }} {{ tab_names[loop.index - 2] }}</button>
+        {% else %}
+          <span></span>
+        {% endif %}
+        <span class="step-pager-index">{{ loop.index }} / {{ tab_names|length }}</span>
+        {% if loop.index < tab_names|length %}
+          <button type="button" class="step-pager-btn" data-go-tab="{{ loop.index + 1 }}" data-scroll-top="1">下一步：{{ "%02d"|format(loop.index + 1) }} {{ tab_names[loop.index] }} →</button>
+        {% else %}
+          <span></span>
+        {% endif %}
+      </nav>
+    </div>
+    {% endfor %}
   </main>
 
   <div id="assistant-column" class="assistant-column">
-    {% if assistant and ai_safe %}<div id="assistant-ready">{% include "partials/ai_assistant.html" %}</div>
+    <div id="assistant-ready">{% include "partials/ai_assistant.html" %}</div>
     <aside id="assistant-stale" class="ai-panel" hidden><strong>二合一 AI 科學小助手</strong><p>條件已修改，請先重新執行分析，再查看更新後的提示。</p></aside>
-    {% else %}<aside class="ai-panel"><div class="assistant-heading"><strong>二合一 AI 科學小助手</strong><span class="badge-plan">規則提示</span></div>
-      {% if assistant %}<div id="assistant-readonly">
-        <p><strong>目前發現：</strong>{{ assistant.observed_phenomenon }}</p>
-        <details class="inline-fold">
-          <summary>展開參考依據（{{ assistant.evidence_citations | length }} 筆）</summary>
-          <ul>{% for evidence in assistant.evidence_citations %}<li>{{ evidence }}</li>{% endfor %}</ul>
-        </details>
-        <details class="inline-fold">
-          <summary>展開可能原因（{{ assistant.candidate_causes | length }} 項）</summary>
-          <p>{{ assistant.candidate_causes | join('、') }}</p>
-        </details>
-      </div>{% endif %}
-      <p class="muted">目前顯示此版本的規則提示；如需互動排錯，可先查看教學示範。</p></aside>{% endif %}
   </div>
 </div>
-<script id="workspace-data" type="application/json">{{ {'rows': rows_data, 'payload': summary.plotly_payload if summary else {}, 'selectedTab': selected_tab, 'draftId': draft_id, 'revision': revision} | tojson }}</script>
+<script id="workspace-data" type="application/json">{{ {'rows': rows_data, 'payload': summary.plotly_payload if summary else {}, 'selectedTab': selected_tab, 'draftId': draft_id, 'revision': revision, 'isDemo': true if meta.is_synthetic_demo else false, 'isRedo': true if meta.parent_run_id else false, 'hasMissingFields': true if (summary and summary.missing_fields) else false, 'templateColumns': plugin.get_template_columns(), 'fieldLabels': field_labels} | tojson }}</script>
 {% endblock %}
 {% block scripts %}<script defer src="{{ url_for('static', filename='js/workspace.js') }}"></script>{% endblock %}

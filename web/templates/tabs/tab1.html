@@ -1,6 +1,52 @@
 <section class="content-panel">
-  <div class="content-heading"><div><p class="eyebrow">步驟 01</p><h2>原理與準備</h2><p>快速了解實驗重點，並準備上傳資料。</p></div></div>
+  <div class="content-heading"><div><p class="eyebrow">步驟 01</p><h2>原理與準備</h2><p>快速確認實驗規格，下載含範例的資料範本即可開始。</p></div></div>
   <div class="principle-block"><span class="overline">一句話原理</span><p>{{ plugin.one_line_principle }}</p></div>
+  {% if plugin.exp_id == 'exp05_pcr_gel' %}
+  <div class="pcr-flow-grid">
+    <div class="pcr-flow-card">
+      <span class="overline">階段 1｜開跑 PCR 前（實驗台配藥）</span>
+      <h4>先算 Master Mix 配液表</h4>
+      <p>把共用試劑先集中混成一管，再分裝各管個別加模板；記得把<strong>陽性對照（POS）</strong>與<strong>無模板對照（NTC）</strong>算進總管數。</p>
+      <div class="button-row" style="gap:8px; margin-top:8px;">
+        <a class="btn btn-outline btn-small" href="#pcr-inline-prep">在下方直接試算 ↓</a>
+        <a class="text-link" href="{{ url_for('prep.prep_view') }}" target="_blank" rel="noopener noreferrer">開完整配液工具 ↗</a>
+      </div>
+    </div>
+    <div class="pcr-flow-card">
+      <span class="overline">階段 2｜跑完電泳拍照後（讀膠分析）</span>
+      <h4>量同膠 Ladder 與樣本距離</h4>
+      <p>從點樣孔量到條帶中心（mm、px 或 Rf 皆可），將同膠 Ladder 與各泳道距離填入範本，上傳即可估算片段 bp 並檢核對照組。</p>
+      <div class="button-row" style="gap:8px; margin-top:8px;">
+        <button type="button" class="btn btn-small" data-go-tab="2" data-scroll-top="1">已有膠圖數據，直接去 02 上傳 →</button>
+      </div>
+    </div>
+  </div>
+  <details class="ui-fold">
+    <summary>進實驗室前 3 件事（防呆檢查清單）</summary>
+    <div class="csv-guide-box" style="margin-top:8px;">
+      <ul>
+        <li><strong>必留對照組</strong>：每次 PCR 至少留 1 管 <code>positive_ctrl</code>（確認反應有效）與 1 管 <code>negative_ctrl</code>（NTC，確認無污染）。</li>
+        <li><strong>同片膠一定要點 Ladder</strong>：片段大小校正僅限同一片凝膠使用，切勿拿別片膠的 Ladder 遷移距離混算。</li>
+        <li><strong>無條帶填 0、多條帶分列填</strong>：正常 NTC 無條帶請在遷移距離填 <code>0</code>；若同一泳道跑出多條帶，每條帶填一列，系統會自動提醒非特異擴增或引子二聚體。</li>
+      </ul>
+    </div>
+  </details>
+  <section id="pcr-inline-prep" class="pcr-prep-widget">
+    <div class="subheading" style="margin-top:0;">
+      <div><h3>PCR Master Mix 即時試算（實驗前配液）</h3><p>直接試算共用混合液與個別管模板量，低於 1 µL 會自動警示。</p></div>
+      <a class="text-link" href="{{ url_for('prep.prep_view') }}" target="_blank" rel="noopener noreferrer">進階模式（分開試劑／稀釋）↗</a>
+    </div>
+    <div class="pcr-prep-inputs">
+      <div class="field"><label for="inline-pcr-preset">配方模式</label><select id="inline-pcr-preset"><option value="2x_master_mix">標準 2X Master Mix</option><option value="separate_reagents">各試劑分開配製 (10X Buffer / dNTP / Taq)</option></select></div>
+      <div class="field"><label for="inline-pcr-count">總管數（含 POS／NTC）</label><input id="inline-pcr-count" type="number" min="1" step="1" value="8"></div>
+      <div class="field"><label for="inline-pcr-vol">單管總體積 (µL)</label><input id="inline-pcr-vol" type="number" min="5" step="any" value="25"></div>
+      <div class="field"><label for="inline-pcr-tpl">單管模板 DNA (µL)</label><input id="inline-pcr-tpl" type="number" min="0" step="any" value="2"></div>
+      <div class="field"><label for="inline-pcr-over">預留損耗倍率</label><input id="inline-pcr-over" type="number" min="1" step="0.05" value="1.1"></div>
+      <div class="field" style="align-self:end;"><button type="button" class="btn btn-small" id="pcr-prep-run">試算配液表</button></div>
+    </div>
+    <div id="pcr-prep-output" hidden></div>
+  </section>
+  {% endif %}
   <details class="ui-fold">
     <summary>展開實驗詳細說明（核心問題、支援方法、輸入與輸出）</summary>
     <div class="detail-grid">
@@ -11,13 +57,38 @@
     </div>
   </details>
   <div class="section-rule"></div>
-  <div class="subheading"><div><h3>資料範本</h3><p>可先下載空白範本，依格式填入實驗數據。</p></div><a class="btn btn-outline btn-small" href="{{ url_for('workspace.template_csv', exp_id=plugin.exp_id) }}">下載 CSV 範本 ↓</a></div>
+  <div class="subheading">
+    <div><h3>資料範本（含範例數值，直接覆寫即可上傳）</h3><p>建議下載 Excel 範本（附中文說明頁），或 CSV 範本直接修改數值。</p></div>
+    <div class="button-row">
+      <a class="btn btn-outline btn-small" href="{{ url_for('workspace.template_xlsx', exp_id=plugin.exp_id) }}">下載 Excel 範本 (.xlsx) ↓</a>
+      <a class="btn btn-outline btn-small" href="{{ url_for('workspace.template_csv', exp_id=plugin.exp_id) }}">下載 CSV 範本 (.csv) ↓</a>
+    </div>
+  </div>
+  <div class="csv-guide-box">
+    <strong>填表 3 大提醒（避免上傳失敗）：</strong>
+    <ul>
+      <li><strong>生物重複 vs 技術重複</strong>：同一管樣本分裝測 3 孔 → 生物重複都填 <code>B1</code>、技術重複填 <code>T1 / T2 / T3</code>；3 個獨立培養樣本 → 生物重複填 <code>B1 / B2 / B3</code>。</li>
+      <li><strong>支援中文欄名與樣本類型</strong>：欄名可直接寫中文（如「樣本編號、吸光值、稀釋倍數」），<code>sample_role</code> 也可填中文（如 <code>空白</code>、<code>標準品</code>、<code>未知樣本</code>）。</li>
+      <li><strong>不要保留 Excel 公式</strong>：上傳前請將 <code>=AVERAGE()</code>、<code>=B2-B1</code> 等儲存格貼上為「純數值」，保留原始量測值。</li>
+    </ul>
+  </div>
+  {% if template_preview and template_preview.rows %}
   <details class="ui-fold">
-    <summary>展開欄位填寫說明（共 {{ plugin.get_template_columns()|length }} 欄）</summary>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>欄位名稱</th><th>說明</th><th>是否必填</th></tr></thead><tbody>
-      {% for col in plugin.get_template_columns() %}<tr><td><code>{{ col.name }}</code></td><td>{{ col.label }}</td><td>{{ col.required }}</td></tr>{% endfor %}
+    <summary>預覽本實驗正確 CSV 範例（前 {{ template_preview.rows|length }} 列）</summary>
+    <div class="table-wrap"><table class="data-table"><thead><tr>{% for col in template_preview.columns %}<th><code>{{ col }}</code><br><small class="muted">{{ field_labels.get(col, '') }}</small></th>{% endfor %}</tr></thead><tbody>
+      {% for r in template_preview.rows %}<tr>{% for val in r %}<td>{{ val if val != '' else '—' }}</td>{% endfor %}</tr>{% endfor %}
     </tbody></table></div>
   </details>
-  <div class="section-actions"><form method="post" action="{{ url_for('workspace.start_demo', exp_id=plugin.exp_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn" type="submit">載入教學示範 →</button></form>
-    <button class="btn btn-outline" type="button" data-go-tab="2">前往輸入數據</button></div>
+  {% endif %}
+  <details class="ui-fold">
+    <summary>展開欄位填寫說明與樣本類型對照（共 {{ plugin.get_template_columns()|length }} 欄）</summary>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>欄位名稱</th><th>中文說明</th><th>是否必填</th></tr></thead><tbody>
+      {% for col in plugin.get_template_columns() %}<tr><td><code>{{ col.name }}</code></td><td>{{ col.label }}</td><td>{{ col.required }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <div class="table-wrap" style="margin-top:10px;"><table class="data-table"><thead><tr><th>樣本類型代碼</th><th>可直接填寫的中文</th><th>用途說明</th></tr></thead><tbody>
+      {% for code, zh, desc in role_guide %}<tr><td><code>{{ code }}</code></td><td>{{ zh }}</td><td>{{ desc }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>
+  <div class="section-actions"><form method="post" action="{{ url_for('workspace.start_demo', exp_id=plugin.exp_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn" type="submit">載入教學示範並看圖表 →</button></form>
+    <button class="btn btn-outline" type="button" data-go-tab="2">上傳自己的數據</button></div>
 </section>

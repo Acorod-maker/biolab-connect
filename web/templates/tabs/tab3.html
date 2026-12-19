@@ -1,23 +1,56 @@
 <section class="content-panel">
-  <div class="content-heading"><div><p class="eyebrow">步驟 03</p><h2>條件與紀錄</h2><p>填入已確認的實驗條件，不確定的欄位可留空。</p></div></div>
+  <div class="content-heading"><div><p class="eyebrow">步驟 03</p><h2>條件與紀錄</h2><p>填入已確認的實驗條件（只需選擇實驗方法即可執行分析，不確定的欄位可留空）。</p></div></div>
   {% if plugin.method_descriptions|default({}) %}
   <details class="ui-fold">
     <summary>展開各方法說明</summary>
     <div class="notice notice-info">{% for method, description in plugin.method_descriptions|dictsort %}<div><strong>{{ method }}</strong>：{{ description }}</div>{% endfor %}</div>
   </details>
   {% endif %}
-  {% if initial %}<div class="notice notice-info">請先載入教學示範或建立新草稿。</div>{% elif is_saved %}<div class="notice notice-info">已儲存版本無法直接修改；如需調整，請至「儲存與重做」建立重做草稿。</div>{% elif not meta.is_synthetic_demo %}<div class="notice notice-warning">請依實際實驗紀錄填寫條件。</div>{% endif %}
+  {% if initial %}<div class="notice notice-info">請先至「02 輸入數據」上傳檔案，或載入教學示範。</div>{% elif is_saved %}<div class="notice notice-info">已儲存版本無法直接修改；如需調整，請至「07 儲存與重做」建立重做草稿。</div>{% elif not meta.is_synthetic_demo %}<div class="notice notice-warning">請依實際實驗紀錄填寫條件；未知條件請留空，系統不會代為猜測。</div>{% endif %}
+  {% set cond_fields = plugin.get_condition_fields() %}
+  {% set has_groups = cond_fields | selectattr('group', 'defined') | list | length > 0 %}
   <div class="form-grid">
-    <div class="field"><label for="course-name">課程名稱 <span aria-hidden="true">*</span></label><input id="course-name" name="course_name" form="analysis-form" value="{{ meta.course_name }}" {% if not draft_id %}disabled{% endif %} required></div>
     <div class="field"><label for="method-version">實驗方法 <span aria-hidden="true">*</span></label><select id="method-version" name="method_version" form="analysis-form" {% if not draft_id %}disabled{% endif %} required><option value="">請選擇方法</option>{% for method in plugin.method_versions %}<option value="{{ method }}" {% if method == meta.method_version %}selected{% endif %}>{{ method }}</option>{% endfor %}</select></div>
-    {% for f in plugin.get_condition_fields() %}
-    <div class="field"><label for="condition-{{ f.name }}">{{ f.label }}</label>
-      {% if f.type == 'select' %}<select id="condition-{{ f.name }}" name="condition_{{ f.name }}" form="analysis-form" {% if not draft_id %}disabled{% endif %}><option value="">未確認</option>{% for opt in f.options %}<option value="{{ opt }}" {% if opt == meta.conditions.get(f.name) %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select>
-      {% else %}<input id="condition-{{ f.name }}" type="{{ f.type }}" {% if f.type == 'number' %}step="any"{% endif %} name="condition_{{ f.name }}" form="analysis-form" value="{{ meta.conditions.get(f.name, '') if meta.conditions.get(f.name) is not none else '' }}" {% if not draft_id %}disabled{% endif %}>{% endif %}
-    </div>{% endfor %}
+    <div class="field"><label for="course-name">課程名稱（選填）</label><input id="course-name" name="course_name" form="analysis-form" value="{{ meta.course_name }}" placeholder="例如：生物化學實驗（可留空）" {% if not draft_id %}disabled{% endif %}></div>
+    {% if not has_groups %}
+      {% for f in cond_fields %}
+      <div class="field"><label for="condition-{{ f.name }}">{{ f.label }}{% if f.name == 'assay_method' %} <small class="muted">（應與上方實驗方法一致）</small>{% endif %}</label>
+        {% if f.type == 'select' %}<select id="condition-{{ f.name }}" name="condition_{{ f.name }}" form="analysis-form" {% if not draft_id %}disabled{% endif %}><option value="">未確認</option>{% for opt in f.options %}<option value="{{ opt }}" {% if opt == meta.conditions.get(f.name) %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select>
+        {% else %}<input id="condition-{{ f.name }}" type="{{ f.type }}" {% if f.type == 'number' %}step="any"{% endif %} name="condition_{{ f.name }}" form="analysis-form" value="{{ meta.conditions.get(f.name, '') if meta.conditions.get(f.name) is not none else '' }}" {% if not draft_id %}disabled{% endif %}>{% endif %}
+      </div>{% endfor %}
+    {% endif %}
   </div>
+  {% if has_groups %}
+    {% set group_names = [] %}
+    {% for f in cond_fields %}{% if f.group and f.group not in group_names %}{% set _ = group_names.append(f.group) %}{% endif %}{% endfor %}
+    {% for grp_name in group_names %}
+      {% set grp_items = cond_fields | selectattr('group', 'equalto', grp_name) | list %}
+      {% if loop.first %}
+        <div class="section-rule"></div>
+        <h3>{{ grp_name }}</h3>
+        <div class="form-grid">
+          {% for f in grp_items %}
+          <div class="field"><label for="condition-{{ f.name }}">{{ f.label }}</label>
+            {% if f.type == 'select' %}<select id="condition-{{ f.name }}" name="condition_{{ f.name }}" form="analysis-form" {% if not draft_id %}disabled{% endif %}><option value="">未確認</option>{% for opt in f.options %}<option value="{{ opt }}" {% if opt == meta.conditions.get(f.name) %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select>
+            {% else %}<input id="condition-{{ f.name }}" type="{{ f.type }}" {% if f.type == 'number' %}step="any"{% endif %} name="condition_{{ f.name }}" form="analysis-form" value="{{ meta.conditions.get(f.name, '') if meta.conditions.get(f.name) is not none else '' }}" {% if not draft_id %}disabled{% endif %}>{% endif %}
+          </div>{% endfor %}
+        </div>
+      {% else %}
+        <details class="ui-fold" style="margin-top:16px;">
+          <summary>{{ grp_name }}</summary>
+          <div class="form-grid" style="margin-top:12px;">
+            {% for f in grp_items %}
+            <div class="field"><label for="condition-{{ f.name }}">{{ f.label }}</label>
+              {% if f.type == 'select' %}<select id="condition-{{ f.name }}" name="condition_{{ f.name }}" form="analysis-form" {% if not draft_id %}disabled{% endif %}><option value="">未確認</option>{% for opt in f.options %}<option value="{{ opt }}" {% if opt == meta.conditions.get(f.name) %}selected{% endif %}>{{ opt }}</option>{% endfor %}</select>
+              {% else %}<input id="condition-{{ f.name }}" type="{{ f.type }}" {% if f.type == 'number' %}step="any"{% endif %} name="condition_{{ f.name }}" form="analysis-form" value="{{ meta.conditions.get(f.name, '') if meta.conditions.get(f.name) is not none else '' }}" {% if not draft_id %}disabled{% endif %}>{% endif %}
+            </div>{% endfor %}
+          </div>
+        </details>
+      {% endif %}
+    {% endfor %}
+  {% endif %}
   <div class="section-rule"></div><h3>實驗過程紀錄</h3>
-  {% if draft_id %}<div class="event-input"><div class="field grow"><label for="op-event-note">新增紀錄</label><input id="op-event-note" name="event_note" form="analysis-form" placeholder="例如：第二管重新混合"></div>
+  {% if draft_id %}<div class="event-input"><div class="field grow"><label for="op-event-note">新增紀錄（純文字紀錄不會清除既有圖表）</label><input id="op-event-note" name="event_note" form="analysis-form" placeholder="例如：第二管重新混合、標準品 0.4 mg/mL 疑有氣泡"></div>
     <button type="button" class="btn btn-outline" onclick="startVoiceNote('op-event-note')">語音輸入</button>
     <button type="submit" class="btn btn-outline" form="analysis-form" formaction="{{ url_for('workspace.update_draft', exp_id=plugin.exp_id, draft_id=draft_id, action='record') }}">新增紀錄</button></div>{% endif %}
   {% if meta.operation_events %}<ul class="event-list">{% for event in meta.operation_events %}<li><time>{{ event.get('time', '時間未記錄') }}</time><span>{{ event.get('note', event) }}</span></li>{% endfor %}</ul>

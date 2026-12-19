@@ -33,7 +33,7 @@
         <div class="experiment-number">{{ "%02d"|format(c.card_number) }}</div>
         <div class="experiment-main">
           <div class="entry-title"><h4>{{ c.title }}</h4>
-            <span class="{{ 'badge-open' if c.is_implemented else 'badge-plan' }}">{{ '已開放' if c.is_implemented else '籌備中' }}</span>
+            {% if not c.is_implemented %}<span class="badge-plan">籌備中</span>{% endif %}
           </div>
           <p class="entry-principle">{{ c.one_line_principle }}</p>
           <details class="inline-fold">

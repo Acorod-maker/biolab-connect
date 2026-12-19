@@ -12,7 +12,7 @@
 | 編號 | 任務名稱 | 狀態 | 認領人 | 獨佔修改路徑（只准改這裡） | 驗收標準 |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | **`1-1`** | **首頁與共用七頁籤網頁外殼** | `✅ 已完成` | 廖柏賢、陳元安 | `web/routes_home.py`<br>`web/routes_workspace.py`<br>`web/templates/base.html`<br>`web/templates/home.html`<br>`web/templates/workspace.html`<br>`web/templates/tabs/`<br>`web/static/` | 首頁顯示九大實驗卡片（區分已開放／規劃中）與一鍵載入示範；實驗頁整合單一精簡頂欄、左側滑出式導覽抽屜、七頁籤切換、Plotly 圖表渲染與點圖反查原始列。 |
-| **`1-2`** | **通用匯入、SQLite 儲存與重做／匯出底座** | `✅ 已完成` | 廖柏賢 | `core/ingest/`<br>`core/redo/`<br>`web/db.py`<br>`tests/test_ingest_redo.py` | 支援 CSV/Excel 讀取與必備欄位檢查（區分 `biological_repeat_id` 與 `technical_repeat_id`）；每次儲存產生新 `run_id` 不覆寫原檔；支援重做前後條件比對與報告匯出。 |
+| **`1-2`** | **通用匯入、SQLite 儲存與重做／匯出底座** | `✅ 已完成` | 廖柏賢、陳元安 | `core/ingest/`<br>`core/redo/`<br>`web/db.py`<br>`tests/test_ingest_redo.py` | 支援 CSV/Excel 讀取（含中文欄名與角色容錯、範例雙範本）、免 CSV 逐筆輸入與線上補填、區分 `biological_repeat_id` 與 `technical_repeat_id`；每次儲存產生新 `run_id` 不覆寫原檔；支援重做前後條件比對與報告匯出。 |
 
 ---
 
@@ -32,7 +32,7 @@
 | 編號 | 實驗卡帶名稱 | 優先級 | 狀態 | 認領人 | 獨佔修改路徑（只准改這裡） | 驗收重點 |
 | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
 | **`3-1`** | **實驗一：蛋白質定量 (Bradford／BCA)** | ⭐ **必做樣板** | `✅ 已完成` | 廖柏賢 | `experiments/exp01_bradford/`<br>`tests/test_exp01.py` | 04 節合成數據算出原液 `2.50 mg/mL`；漏填稀釋倍數時只報樣本濃度並提示；異常點（`0.4->0.20`）紅框保留不自動刪除；附標準曲線與殘差圖、6~10 題排錯規則。 |
-| **`3-5`** | **實驗五：PCR 配液與 DNA 電泳** | ⭐ **第一版重點** | `✅ 已完成` | 陳元安 | `experiments/exp05_pcr_gel/`<br>`tests/test_exp05.py` | 串接配液核心算式；電泳端支援匯入條帶遷移距離對 $\log_{10}(\text{bp})$ 局部校正估算片段大小；陽性／無模板對照排錯追問。 |
+| **`3-5`** | **實驗五：PCR 配液與 DNA 電泳** | ⭐ **第一版重點** | `✅ 已完成` | 陳元安 | `experiments/exp05_pcr_gel/`<br>`tests/test_exp05.py` | 頁內串接共用配液核心即時試算（兩階段流程）；電泳端支援匯入／逐筆輸入遷移距離對 $\log_{10}(\text{bp})$ 局部校正估算片段大小；陽性／無模板對照狀態與排錯追問。 |
 | **`3-2`** | **實驗二：酵素動力學** | 🔹 第二階段 | `✅ 已完成` | 廖柏賢 | `experiments/exp02_enzyme_kinetics/`<br>`tests/test_exp02.py` | 時間區間求初速斜率、SciPy 擬合 $V_{\max}$ 與 $K_m$、訊號–時間圖與初速–受質濃度圖、未飽和參數不穩定提示。 |
 | **`3-3`** | **實驗三：pH／溫度對酵素活性** | 🔹 第二階段 | `✅ 已完成` | 廖柏賢 | `experiments/exp03_ph_temp/`<br>`tests/test_exp03.py` | 原始／相對活性切換、平均值與 SD 所有點圖、反應當下溫度 vs 預保溫剩餘活性追問。 |
 | **`3-4`** | **實驗四：ELISA（抗體辨識與定量）** | 🔹 第二階段 | `✅ 已完成` | 陳元安 | `experiments/exp04_elisa/`<br>`tests/test_exp04.py` | SciPy 4PL S 型曲線擬合、有孔位時輸出 96 孔盤熱圖（無孔位不偽造）、超出標準範圍不硬算。 |

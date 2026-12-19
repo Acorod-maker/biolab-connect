@@ -1,4 +1,16 @@
 <section class="content-panel">
-  <div class="content-heading"><div><p class="eyebrow">步驟 06</p><h2>AI 提問紀錄</h2><p>查看本次實驗的提問與排錯紀錄。</p></div></div>
-  <div class="empty-state"><strong>目前尚無提問紀錄</strong><p>可透過右側「AI 科學小助手」進行引導排錯或自由提問。</p></div>
+  <div class="content-heading"><div><p class="eyebrow">步驟 06</p><h2>AI 提問紀錄</h2><p>自動保留你在右側「AI 科學小助手」的排錯確認與問答紀錄。</p></div></div>
+  <ul id="ai-history-list" class="event-list" {% if not ai_history %}hidden{% endif %}>
+    {% for item in ai_history %}
+    <li>
+      <div><time>{{ item.time }}</time> <span class="badge-neutral">{{ '排錯確認' if item.kind == 'guided' else '自由提問' }}</span></div>
+      <p style="margin:6px 0 4px;"><strong>你：</strong>{{ item.prompt }}</p>
+      <p style="margin:0; white-space:pre-wrap; color:var(--muted);"><strong>小助手：</strong>{{ item.reply }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  <div id="ai-history-empty" class="empty-state" {% if ai_history %}hidden{% endif %}>
+    <strong>目前尚無提問紀錄</strong>
+    <p>在右側「AI 科學小助手」點選排錯按鈕或輸入問題後，紀錄會即時出現在這裡。</p>
+  </div>
 </section>

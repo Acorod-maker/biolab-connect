@@ -1,10 +1,13 @@
 <section class="content-panel">
-  <div class="content-heading"><div><p class="eyebrow">步驟 05</p><h2>品質與差異</h2><p>檢視數據異常提醒與缺少的欄位。</p></div></div>
+  <div class="content-heading"><div><p class="eyebrow">步驟 05</p><h2>品質與差異</h2><p>檢視數據異常提醒與缺少的欄位，異常點會保留並標記。</p></div></div>
   {% if summary %}
     <h3>數據檢查結果</h3>
-    {% if summary.quality_flags %}<div class="flag-list">{% for flag in summary.quality_flags %}<div class="flag flag-{{ flag.severity }}"><span class="severity-label">{{ {'info':'提醒', 'warning':'注意', 'blocker':'需修正'}.get(flag.severity, flag.severity) }}</span><div><strong>{{ flag.code }}</strong><p>{{ flag.message }}</p>{% if flag.sample_id %}<button class="link-button sample-lookup" type="button" data-sample="{{ flag.sample_id }}">查看樣本 {{ flag.sample_id }} 的原始數據 →</button>{% endif %}</div></div>{% endfor %}</div>
+    {% if summary.quality_flags %}<div class="flag-list">{% for flag in summary.quality_flags %}<div class="flag flag-{{ flag.severity }}"><span class="severity-label">{{ {'info':'提醒', 'warning':'注意', 'blocker':'需修正'}.get(flag.severity, flag.severity) }}</span><div><strong>{{ flag_labels.get(flag.code, flag.code) }}</strong> <code class="muted">{{ flag.code }}</code><p>{{ flag.message }}</p>{% if flag.sample_id %}<button class="link-button sample-lookup" type="button" data-sample="{{ flag.sample_id }}">查看樣本 {{ flag.sample_id }} 的原始數據 →</button>{% endif %}</div></div>{% endfor %}</div>
     {% else %}<div class="empty-state compact-empty">目前沒有異常提醒。</div>{% endif %}
     <div class="section-rule"></div><h3>缺少的欄位</h3>
-    {% if summary.missing_fields %}<ul>{% for field in summary.missing_fields %}<li><code>{{ field }}</code></li>{% endfor %}</ul>{% else %}<p class="muted">目前沒有缺漏欄位。</p>{% endif %}
+    {% if summary.missing_fields %}
+      <ul>{% for field in summary.missing_fields %}<li><strong>{{ field_labels.get(field, field) }}</strong>（<code>{{ field }}</code>）</li>{% endfor %}</ul>
+      {% if draft_id %}<div class="section-actions" style="margin-top:10px;"><button type="button" class="btn btn-outline btn-small" data-go-tab="2">前往 02 直接補填缺少的欄位 →</button></div>{% endif %}
+    {% else %}<p class="muted">目前沒有缺漏欄位。</p>{% endif %}
   {% else %}<div class="empty-state"><strong>尚無品質檢查結果</strong><p>請先執行分析，即可檢視數據品質與缺漏欄位。</p></div>{% endif %}
 </section>

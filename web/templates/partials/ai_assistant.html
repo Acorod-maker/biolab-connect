@@ -42,7 +42,6 @@
 
   <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
     <strong>二合一 AI 科學小助手</strong>
-    <span id="ai-mode-badge" class="badge-plan">{{ assistant.mode_badge }}</span>
   </div>
 
   <!-- 上半部：核心現象與單題追問保持展開，詳細證據／文獻與候選方向可點小箭頭展開 -->
@@ -122,6 +121,7 @@
     let answeredHistory = [];
     const expId = {{ plugin.exp_id | tojson }};
     const runId = {{ (meta.run_id if meta is defined and meta else None) | tojson }};
+    const draftId = {{ (draft_id if draft_id is defined else None) | tojson }};
 
     function renderDiagnosticCard(data) {
       const phenomEl = document.getElementById("ai-phenom");
@@ -212,6 +212,7 @@
           body: JSON.stringify({
             exp_id: expId,
             run_id: runId,
+            draft_id: draftId,
             selected_answer: selectedAnswer || null,
             current_question_id: reqQuestionId,
             answered_history: answeredHistory,
@@ -226,6 +227,50 @@
         const reply = data.chat_reply || "已更新上方排錯提示。";
         logEl.textContent = logEl.textContent.replace(/\n小助手思考中\.\.\.$/, "") + `\n小助手：${reply}`;
         logEl.scrollTop = logEl.scrollHeight;
+        if (selectedAnswer || presetMessage) {
+          const histList = document.getElementById("ai-history-list");
+          const histEmpty = document.getElementById("ai-history-empty");
+          const histBadge = document.getElementById("tab6-count-badge");
+          if (histList) {
+            const li = document.createElement("li");
+            const nowStr = new Date().toLocaleTimeString("zh-TW", { hour12: false });
+            const kindLabel = selectedAnswer ? "排錯確認" : "自由提問";
+            const promptText = selectedAnswer ? `排錯回答：${selectedAnswer}` : presetMessage;
+            const headDiv = document.createElement("div");
+            const timeEl = document.createElement("time");
+            timeEl.textContent = nowStr;
+            const badgeKind = document.createElement("span");
+            badgeKind.className = "badge-neutral";
+            badgeKind.textContent = kindLabel;
+            headDiv.appendChild(timeEl);
+            headDiv.appendChild(document.createTextNode(" "));
+            headDiv.appendChild(badgeKind);
+            const pUser = document.createElement("p");
+            pUser.style.margin = "6px 0 4px";
+            const strongU = document.createElement("strong");
+            strongU.textContent = "你：";
+            pUser.appendChild(strongU);
+            pUser.appendChild(document.createTextNode(promptText));
+            const pBot = document.createElement("p");
+            pBot.style.margin = "0";
+            pBot.style.whiteSpace = "pre-wrap";
+            pBot.style.color = "var(--muted)";
+            const strongB = document.createElement("strong");
+            strongB.textContent = "小助手：";
+            pBot.appendChild(strongB);
+            pBot.appendChild(document.createTextNode(reply));
+            li.appendChild(headDiv);
+            li.appendChild(pUser);
+            li.appendChild(pBot);
+            histList.appendChild(li);
+            histList.hidden = false;
+            if (histEmpty) histEmpty.hidden = true;
+            if (histBadge) {
+              histBadge.textContent = String(histList.children.length);
+              histBadge.hidden = false;
+            }
+          }
+        }
       } catch (err) {
         logEl.textContent = logEl.textContent.replace(/\n小助手思考中\.\.\.$/, "") + `\n連線異常，請稍後再試。`;
       }

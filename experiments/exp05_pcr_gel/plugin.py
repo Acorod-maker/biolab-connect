@@ -53,12 +53,15 @@ class Exp05PcrGelPlugin(BaseExperimentPlugin):
 
     def get_condition_fields(self) -> list[dict[str, Any]]:
         return [
+            {"name": "gel_id", "label": "凝膠編號（不同片膠請換編號）", "type": "text", "default": "GEL-01", "group": "電泳膠圖與估算設定"},
+            {"name": "gel_percent", "label": "瓊脂糖膠體濃度 (%)", "type": "number", "default": 1.5, "group": "電泳膠圖與估算設定"},
             {
-                "name": "assay_mode",
-                "label": "PCR 實驗類型",
+                "name": "distance_unit",
+                "label": "遷移距離單位",
                 "type": "select",
-                "options": ["Endpoint PCR + Agarose Gel", "Colony PCR", "RT-PCR 產物確認"],
-                "default": "Endpoint PCR + Agarose Gel",
+                "options": ["mm", "px", "Rf (相對遷移率 0~1)"],
+                "default": "mm",
+                "group": "電泳膠圖與估算設定",
             },
             {
                 "name": "calibration_mode",
@@ -69,22 +72,14 @@ class Exp05PcrGelPlugin(BaseExperimentPlugin):
                     "全段對數線性回歸",
                 ],
                 "default": "局部兩點內插 (建議)",
+                "group": "電泳膠圖與估算設定",
             },
-            {
-                "name": "distance_unit",
-                "label": "遷移距離單位",
-                "type": "select",
-                "options": ["mm", "px", "Rf (相對遷移率 0~1)"],
-                "default": "mm",
-            },
-            {"name": "expected_bp", "label": "預期產物大小 (bp)", "type": "number", "default": 500},
-            {"name": "size_tolerance_pct", "label": "大小容許誤差 (%)", "type": "number", "default": 10},
-            {"name": "reaction_count", "label": "PCR 反應總管數", "type": "number", "default": 8},
-            {"name": "per_tube_volume_ul", "label": "單管反應總體積 (uL)", "type": "number", "default": 25},
-            {"name": "template_ul", "label": "單管模板體積 (uL)", "type": "number", "default": 2},
-            {"name": "overage_factor", "label": "配液損耗係數", "type": "number", "default": 1.1},
-            {"name": "gel_percent", "label": "瓊脂糖膠體濃度 (%)", "type": "number", "default": 1.5},
-            {"name": "gel_id", "label": "凝膠編號 (禁跨膠混用)", "type": "text", "default": "GEL-01"},
+            {"name": "expected_bp", "label": "預期產物大小 (bp)", "type": "number", "default": 500, "group": "電泳膠圖與估算設定"},
+            {"name": "size_tolerance_pct", "label": "大小容許誤差 (%)", "type": "number", "default": 10, "group": "電泳膠圖與估算設定"},
+            {"name": "reaction_count", "label": "PCR 反應總管數（含 POS／NTC）", "type": "number", "default": 8, "group": "PCR 配液紀錄（選填，留作報告附錄）"},
+            {"name": "per_tube_volume_ul", "label": "單管反應總體積 (µL)", "type": "number", "default": 25, "group": "PCR 配液紀錄（選填，留作報告附錄）"},
+            {"name": "template_ul", "label": "單管模板體積 (µL)", "type": "number", "default": 2, "group": "PCR 配液紀錄（選填，留作報告附錄）"},
+            {"name": "overage_factor", "label": "配液預留損耗倍率", "type": "number", "default": 1.1, "group": "PCR 配液紀錄（選填，留作報告附錄）"},
         ]
 
     def get_comparability_keys(self) -> dict[str, list[str]]:
@@ -122,8 +117,7 @@ class Exp05PcrGelPlugin(BaseExperimentPlugin):
             group_id=group_id,
             method_version="Endpoint PCR + Agarose Gel",
             conditions={
-                "assay_mode": "Endpoint PCR + Agarose Gel",
-                "calibration_mode": "局部兩點內插 (Local Bracketing，建議)",
+                "calibration_mode": "局部兩點內插 (建議)",
                 "distance_unit": "mm",
                 "expected_bp": 500,
                 "size_tolerance_pct": 10,
@@ -354,6 +348,22 @@ class Exp05PcrGelPlugin(BaseExperimentPlugin):
             "yaxis": {"title": "片段大小 log10(bp)"},
         }
 
+        pos_rows = [r for r in sample_rows if r.sample_role == "positive_ctrl"]
+        ntc_rows = [r for r in sample_rows if r.sample_role == "negative_ctrl"]
+        if not pos_rows:
+            pos_status = "未提供陽性對照"
+        elif any(r.value <= 0 for r in pos_rows):
+            pos_status = "異常（未見條帶）"
+        else:
+            pos_status = "正常（有亮帶）"
+
+        if not ntc_rows:
+            ntc_status = "未提供 NTC"
+        elif any(r.value > 0 for r in ntc_rows):
+            ntc_status = "異常（疑似污染）"
+        else:
+            ntc_status = "正常（無條帶）"
+
         return AnalysisSummary(
             run_id=metadata.run_id,
             exp_id=self.exp_id,
@@ -362,11 +372,34 @@ class Exp05PcrGelPlugin(BaseExperimentPlugin):
             missing_fields=[],
             quality_flags=flags,
             metrics={
+                "pos_ctrl_status": pos_status,
+                "ntc_status": ntc_status,
                 "calibration_mode": "local_bracketing" if use_local else "global_log_linear",
                 "r_squared_global": r_squared,
                 "ladder_range_bp": [float(np.min(lad_bp)), float(np.max(lad_bp))],
                 "biological_n": len(bio_ids),
                 "master_mix_plan": master_mix.to_dict(),
+                "display_spec": {
+                    "version": 1,
+                    "metrics": {
+                        "pos_ctrl_status": {"label": "陽性對照 (POS)", "section": "summary"},
+                        "ntc_status": {"label": "無模板對照 (NTC)", "section": "summary"},
+                        "r_squared_global": {"label": "Ladder 校正 R²", "section": "summary"},
+                        "biological_n": {"label": "獨立生物樣本數 (n)", "section": "summary"},
+                        "calibration_mode": {"label": "校正模式", "section": "detail"},
+                        "ladder_range_bp": {"label": "同膠 Ladder 範圍 (bp)", "section": "detail"},
+                        "master_mix_plan": {"label": "PCR Master Mix 配液試算明細", "section": "detail"},
+                    },
+                    "columns": {
+                        "lane_id": {"label": "泳道"},
+                        "sample_id": {"label": "樣本／條帶編號"},
+                        "role": {"label": "類型"},
+                        "migration_distance": {"label": "遷移距離"},
+                        "unit": {"label": "單位"},
+                        "estimated_bp": {"label": "估算大小 (bp)"},
+                        "assessment": {"label": "判讀結果"},
+                    },
+                },
             },
             result_table=result_table,
             plotly_payload={"traces": traces, "layout": layout},

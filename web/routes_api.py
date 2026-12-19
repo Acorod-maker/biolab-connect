@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from flask import Blueprint, jsonify, request
@@ -14,8 +15,18 @@ from experiments.registry import get_experiment
 bp_api = Blueprint("api", __name__, url_prefix="/api")
 
 
-def _resolve_summary(plugin: Any, run_id: str | None) -> AnalysisSummary:
-    """優先讀取已保存之 run_id 分析摘要，若無則退回示範資料集分析。"""
+def _resolve_summary(plugin: Any, run_id: str | None, draft_id: str | None = None) -> AnalysisSummary:
+    """優先讀取目前草稿或已保存之 run_id 分析摘要，若皆無才退回示範資料集分析。"""
+    if draft_id:
+        try:
+            from web.routes_workspace import read_draft_summary_for_api
+
+            draft_summary = read_draft_summary_for_api(plugin.exp_id, draft_id)
+            if draft_summary is not None:
+                return draft_summary
+        except Exception:
+            pass
+
     if run_id:
         try:
             from web.db import get_run
@@ -41,6 +52,7 @@ def assistant_interact():
     payload = request.get_json(silent=True) or {}
     exp_id = str(payload.get("exp_id", "exp01_bradford"))
     run_id = payload.get("run_id")
+    draft_id = payload.get("draft_id")
     selected_answer = payload.get("selected_answer")
     current_question_id = payload.get("current_question_id")
     answered_history = payload.get("answered_history")
@@ -50,7 +62,8 @@ def assistant_interact():
     if plugin is None:
         return jsonify({"error": f"未知實驗 ID: {exp_id}"}), 404
 
-    summary = _resolve_summary(plugin, str(run_id) if run_id else None)
+    clean_draft_id = str(draft_id).strip() if draft_id else None
+    summary = _resolve_summary(plugin, str(run_id) if run_id else None, draft_id=clean_draft_id)
     safe_history = answered_history if isinstance(answered_history, list) else []
 
     resp = build_assistant_response(
@@ -61,7 +74,25 @@ def assistant_interact():
         current_question_id=str(current_question_id) if current_question_id else None,
         answered_history=safe_history,
     )
-    return jsonify(resp.to_dict())
+    resp_dict = resp.to_dict()
+    if clean_draft_id and (selected_answer or user_message):
+        try:
+            from web.routes_workspace import append_draft_ai_history
+
+            append_draft_ai_history(
+                exp_id,
+                clean_draft_id,
+                {
+                    "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                    "kind": "guided" if selected_answer else "chat",
+                    "prompt": f"排錯回答：{selected_answer}" if selected_answer else str(user_message),
+                    "reply": resp_dict.get("chat_reply", ""),
+                    "mode_badge": resp_dict.get("mode_badge", ""),
+                },
+            )
+        except Exception:
+            pass
+    return jsonify(resp_dict)
 
 
 @bp_api.post("/comparability")
@@ -102,3 +133,22 @@ def comparability_check_api():
     if deidentify:
         return jsonify(build_deidentified_comparison_summary(run_a, run_b, keys))
     return jsonify(check_comparability(run_a, run_b, keys).to_dict())
+
+
+@bp_api.post("/pcr-prep")
+def pcr_prep_api():
+    """實驗五頁內即時 PCR Master Mix 試算 API（與 /prep 及 tkinter 共用 core.prep.calculator）。"""
+    from core.prep.calculator import calculate_pcr_master_mix
+
+    payload = request.get_json(silent=True) or {}
+    try:
+        plan = calculate_pcr_master_mix(
+            reaction_count=int(payload.get("reaction_count", 8)),
+            per_tube_volume_ul=float(payload.get("per_tube_volume_ul", 25.0)),
+            template_ul=float(payload.get("template_ul", 2.0)),
+            overage_factor=float(payload.get("overage_factor", 1.1)),
+            preset=str(payload.get("preset", "2x_master_mix") or "2x_master_mix"),
+        )
+    except (TypeError, ValueError) as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(plan.to_dict())

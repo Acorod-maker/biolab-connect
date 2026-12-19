@@ -202,8 +202,13 @@ def test_workspace_csv_excel_same_data_and_isolated_drafts(workspace_client):
         assert "USER-001" in page.select_one("#tab-4").get_text()
         assert "2.50 mg/mL" not in page.select_one("#tab-4").get_text()
         assert len(workspace_payload(page)["rows"]) == 7
-        assert "assistant-readonly" in str(page)
-        assert not page.select_one("#assistant-ready")
+        assert page.select_one("#assistant-ready")
+        draft_id = response.location.split("/draft/")[1].split("?")[0]
+        ai_resp = client.post("/api/assistant", json={
+            "exp_id": "exp01_bradford", "draft_id": draft_id, "selected_answer": "是",
+        })
+        assert ai_resp.status_code == 200
+        assert "chat_reply" in ai_resp.get_json()
         results.append((workspace_payload(page)["payload"], page.select_one("#tab-4 table").get_text()))
         reloaded = workspace_page(client, response.location.split("?")[0] + "?tab=2")
         assert reloaded.select_one("#tab-button-2")["aria-selected"] == "true"
@@ -1243,3 +1248,120 @@ def test_display_metadata_changes_do_not_change_scientific_comparison():
     metrics = compare_redo_runs(old_meta, new_meta, prev_summary=old, new_summary=new)["metrics"]
     assert list(metrics) == ["measurement"]
     assert metrics["measurement"]["difference"] == 0 and metrics["measurement"]["percent_change"] == 0
+
+
+def test_friendly_csv_excel_templates_direct_import_inline_edit_and_ai_history(workspace_client):
+    client = workspace_client
+    # 1. 含範例列的 CSV 與雙工作表 Excel 範本
+    csv_tpl = client.get("/experiment/exp01_bradford/template.csv")
+    assert csv_tpl.status_code == 200
+    tpl_lines = csv_tpl.data.decode("utf-8-sig").splitlines()
+    assert len(tpl_lines) >= 5 and "sample_id" in tpl_lines[0] and "Group_01" in tpl_lines[1]
+
+    xlsx_tpl = client.get("/experiment/exp01_bradford/template.xlsx")
+    assert xlsx_tpl.status_code == 200
+    wb = load_workbook(io.BytesIO(xlsx_tpl.data), data_only=True)
+    assert wb.sheetnames == ["數據填寫表", "填寫說明"]
+    assert wb["數據填寫表"].max_row >= 5
+    wb.close()
+
+    # 2. 免先建草稿直接上傳中文欄名 + 中文 sample_role，且省略課程名稱也能執行分析
+    page = workspace_page(client, "/experiment/exp01_bradford")
+    token = page.select_one("input[name=csrf_token]")["value"]
+    zh_csv = (
+        "組別,樣本編號,樣本類型,生物重複,技術重複,已知濃度,稀釋倍數,吸光值,單位\n"
+        "Group_01,BLK-1,空白,B1,T1,0,1,0.05,OD595\n"
+        "Group_01,STD-0,標準品,S0,T1,0,1,0.05,OD595\n"
+        "Group_01,STD-1,標準品,S1,T1,0.2,1,0.21,OD595\n"
+        "Group_01,STD-2,標準品,S2,T1,0.4,1,0.37,OD595\n"
+        "Group_01,STD-3,標準品,S3,T1,0.6,1,0.53,OD595\n"
+        "Group_01,STD-4,標準品,S4,T1,0.8,1,0.69,OD595\n"
+        "Group_01,UNK-1,未知樣本,U1,T1,,,0.45,OD595\n"
+    ).encode("utf-8-sig")
+    direct = client.post(
+        "/experiment/exp01_bradford/import",
+        data={"csrf_token": token, "file": (io.BytesIO(zh_csv), "zh.csv")},
+        content_type="multipart/form-data",
+    )
+    assert direct.status_code == 302
+    analyzed = submit_workspace(client, direct.location, "analyze", {
+        "course_name": "", "method_version": "Bradford", "condition_concentration_unit": "mg/mL",
+    })
+    assert analyzed.status_code == 302
+    after = workspace_page(client, analyzed.location)
+    assert "needs_info" in after.select_one("#tab-4").get_text()
+    assert "dilution_factor" in after.select_one("#tab-5").get_text()
+
+    # 3. 線上直接補填第 7 列稀釋倍數 = 5，自動重算成 2.50 mg/mL
+    edit_form = after.select_one("#edit-rows-form")
+    edited = client.post(
+        edit_form["action"],
+        data={**form_fields(edit_form), "edits_json": json.dumps([{"index": 6, "field": "dilution_factor", "value": "5"}])},
+    )
+    assert edited.status_code == 302
+    recalc = workspace_page(client, edited.location)
+    assert "2.50 mg/mL" in recalc.select_one("#tab-4").get_text()
+
+    # 4. 新增純文字紀錄不會清空既有分析圖表
+    recorded = submit_workspace(client, edited.location, "record", {"event_note": "確認混合均勻"})
+    assert recorded.status_code == 302
+    kept = workspace_page(client, recorded.location)
+    assert "2.50 mg/mL" in kept.select_one("#tab-4").get_text()
+
+    # 5. 右側 AI 助手使用實際草稿並同步記錄到頁籤 6
+    draft_id = edited.location.split("/draft/")[1].split("?")[0]
+    ai = client.post("/api/assistant", json={"exp_id": "exp01_bradford", "draft_id": draft_id, "user_message": "這組數據有什麼要注意？"})
+    assert ai.status_code == 200
+    reloaded_tab6 = workspace_page(client, f"/experiment/exp01_bradford/draft/{draft_id}?tab=6")
+    assert "這組數據有什麼要注意？" in reloaded_tab6.select_one("#tab-6").get_text()
+
+
+def test_manual_row_by_row_entry_without_csv_and_delete_row(workspace_client):
+    client = workspace_client
+    page = workspace_page(client, "/experiment/exp05_pcr_gel")
+    token = page.select_one("input[name=csrf_token]")["value"]
+
+    # 1. 免 CSV 直接逐筆輸入第一筆（自動建立草稿）
+    r1 = client.post("/experiment/exp05_pcr_gel/add-row", data={
+        "csrf_token": token,
+        "group_id": "Group_09",
+        "lane_id": "L1",
+        "sample_id": "LAD-1000",
+        "sample_role": "marker",
+        "known_conc": "1000",
+        "value": "20",
+        "unit": "mm",
+        "biological_repeat_id": "M0",
+        "technical_repeat_id": "T1",
+    })
+    assert r1.status_code == 302
+    draft_url = r1.location
+
+    # 2. 繼續逐筆新增第二筆 Ladder、未知樣本、一筆誤打列
+    for row_data in [
+        {"lane_id": "L1", "sample_id": "LAD-500", "sample_role": "marker", "known_conc": "500", "value": "28", "unit": "mm", "biological_repeat_id": "M0", "technical_repeat_id": "T1"},
+        {"lane_id": "L2", "sample_id": "Sample-A", "sample_role": "unknown", "known_conc": "", "value": "28", "unit": "mm", "biological_repeat_id": "B1", "technical_repeat_id": "T1"},
+        {"lane_id": "L3", "sample_id": "TYPO-ROW", "sample_role": "unknown", "known_conc": "", "value": "99", "unit": "mm", "biological_repeat_id": "B2", "technical_repeat_id": "T1"},
+    ]:
+        cur_page = workspace_page(client, draft_url)
+        add_form = cur_page.select_one("#manual-add-form")
+        resp = client.post(add_form["action"], data={**form_fields(add_form), **row_data})
+        assert resp.status_code == 302
+
+    # 3. 刪除第 4 列誤打資料
+    before_del = workspace_page(client, draft_url)
+    assert len(workspace_payload(before_del)["rows"]) == 4
+    del_form = before_del.select_one("#delete-row-form")
+    deleted = client.post(del_form["action"], data={**form_fields(del_form), "row_index": "3"})
+    assert deleted.status_code == 302
+    after_del = workspace_page(client, draft_url)
+    assert len(workspace_payload(after_del)["rows"]) == 3
+
+    # 4. 直接執行分析算出約 500 bp
+    analyzed = submit_workspace(client, draft_url, "analyze", {"method_version": "Endpoint PCR + Agarose Gel"})
+    assert analyzed.status_code == 302
+    result_page = workspace_page(client, analyzed.location)
+    assert "Sample-A" in result_page.select_one("#tab-4").get_text()
+    assert "500" in result_page.select_one("#tab-4").get_text()
+
+

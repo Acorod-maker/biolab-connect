@@ -199,6 +199,7 @@ table.data-table th { background: #f8fafc; }
   --shadow: 0 2px 12px rgba(22, 52, 60, .04);
 }
 [hidden] { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 html { scroll-behavior: smooth; }
 body { font-size: 15px; line-height: 1.6; }
 h1, h2, h3, h4, p { margin-top: 0; }
@@ -393,6 +394,39 @@ details.inline-fold > summary { font-size: 12px; font-weight: 600; color: var(--
 details.inline-fold[open] > summary { margin-bottom: 6px; color: var(--teal); }
 details.ui-fold { margin-top: 10px; }
 details.ui-fold[open] > summary { margin-bottom: 10px; }
+.tab-dot, .tab-pill-warn, .tab-pill-neutral { display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 10px; font-weight: 700; margin-left: 5px; line-height: 1; vertical-align: middle; }
+.tab-dot-ok { color: #167556; }
+.tab-pill-warn { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 99px; background: #fff0d6; color: #92400e; border: 1px solid #f0b65a; }
+.tab-pill-neutral { min-width: 17px; height: 17px; padding: 0 5px; border-radius: 99px; background: #e9f2f1; color: #4a6369; }
+.csv-guide-box { background: #f8fbfa; border: 1px solid var(--border); border-radius: 7px; padding: 12px 15px; margin: 12px 0; font-size: 12px; color: var(--text); }
+.csv-guide-box ul { margin: 6px 0 0; padding-left: 18px; }
+.csv-guide-box li { margin-bottom: 4px; }
+.upload-tips { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+.upload-tips li { margin-bottom: 3px; }
+.csv-mapping-box { background: #fff; border: 1px solid #cddcda; border-radius: 6px; padding: 10px 12px; font-size: 12px; }
+.csv-map-ok { color: #167556; font-weight: 600; }
+.csv-map-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(130px, 1.3fr); gap: 8px; align-items: center; margin-top: 6px; }
+.csv-map-row label { margin: 0; font-weight: 600; color: var(--navy); }
+.csv-map-row select { padding: 5px 8px; font-size: 12px; }
+.inline-cell-input { min-width: 78px; padding: 4px 6px !important; font-size: 12px; }
+.step-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border); }
+.step-pager-btn { border: 1px solid var(--border); border-radius: 5px; background: #fff; color: #597276; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.step-pager-btn:hover { color: var(--teal); background: #eff8f5; border-color: #9dcac4; }
+.step-pager-index { font-size: 11px; color: var(--muted); }
+.pcr-flow-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.pcr-flow-card { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
+.pcr-flow-card h4 { margin: 4px 0 6px; font-size: 14px; }
+.pcr-flow-card p { margin: 0; font-size: 12px; color: var(--muted); }
+.pcr-prep-widget { margin-top: 16px; padding: 16px; background: #f8fbfa; border: 1px solid var(--border); border-radius: 8px; }
+.pcr-prep-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; align-items: end; }
+.input-mode-tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.input-mode-btn { border: 1px solid var(--border); border-radius: 6px; background: #fff; color: #597276; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.input-mode-btn:hover { color: var(--teal); border-color: #9dcac4; background: #f2faf8; }
+.input-mode-btn.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+.manual-entry-box { background: #f7fbfa; border: 1px solid #cce3dd; border-radius: 8px; padding: 18px 20px; }
+.manual-entry-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 14px; }
+.manual-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px 14px; }
+@media (max-width: 700px) { .pcr-flow-grid { grid-template-columns: 1fr; } }
 .assistant-column { min-width: 0; background: white; border-left: 1px solid var(--border); }
 .assistant-column .ai-panel { border: 0; padding: 20px 16px; color: #617779; font-size: 12px; }
 .assistant-heading { display: flex; justify-content: space-between; gap: 5px; }

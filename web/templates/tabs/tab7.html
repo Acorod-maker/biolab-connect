@@ -6,6 +6,7 @@
     <div><span>分析狀態</span><strong>{{ '已儲存' if is_saved and summary else ('草稿已分析' if summary else '尚未分析') }}</strong></div>
   </div>
   {% if draft_id %}<div class="section-actions"><button type="submit" class="btn" form="analysis-form" formaction="{{ url_for('workspace.update_draft', exp_id=plugin.exp_id, draft_id=draft_id, action='save') }}" {% if not summary or summary.status == 'error' or not plugin.is_implemented %}disabled{% endif %}>儲存本次分析</button><span class="muted">修改條件後需先重新分析。</span></div>
+  <p class="muted" style="margin-top:8px;">儲存正式版本後，即可匯出「原始數據 CSV、分析結果 CSV、完整 Excel 報告、圖文 HTML 報告」四種檔案。</p>
   {% elif is_saved %}
   <div class="section-actions">
     <a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='csv') }}">匯出原始數據 CSV ↓</a>
@@ -23,7 +24,7 @@
     </ul>
   </details>
   <p id="export-message" role="status" aria-live="polite"></p>
-  <div class="section-rule"></div><h3>建立重做草稿</h3><p class="muted">複製目前資料與條件建立新草稿，不會更動原版本。</p>
+  <div class="section-rule"></div><h3>建立重做草稿</h3><p class="muted">重做草稿會保留原版本的已記錄數值不覆寫，適合調整實驗條件、補記操作紀錄，或補填原本空白的欄位（如稀釋倍數）。{% if plugin.exp_id == 'exp05_pcr_gel' %}若這次是換了一片新膠重跑電泳，請記得至「03 條件與紀錄」更新<strong>凝膠編號（gel_id）</strong>，避免跨膠混用遷移距離。{% endif %}</p>
   <form method="post" class="redo-form" action="{{ url_for('workspace.redo_run', exp_id=plugin.exp_id, run_id=meta.run_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="field grow"><label for="redo-reason">重做原因</label><input id="redo-reason" name="reason" required placeholder="請簡述這次調整的原因"></div><button class="btn" type="submit">建立重做草稿 →</button></form>
   {% else %}<p class="muted">請先載入或上傳資料並完成分析，再儲存版本。</p>{% endif %}
   {% if comparison %}

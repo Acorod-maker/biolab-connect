@@ -57,6 +57,30 @@ class TestExp05PcrGel(unittest.TestCase):
 
         too_big = next(r for r in summary.result_table if r["sample_id"] == "TOO-BIG")
         self.assertIsNone(too_big["estimated_bp"])
+        self.assertIn("異常", summary.metrics["pos_ctrl_status"])
+        self.assertIn("異常", summary.metrics["ntc_status"])
+
+    def test_inline_pcr_prep_api_and_zh_gel_csv(self) -> None:
+        from web.app import create_app
+
+        app = create_app()
+        client = app.test_client()
+        resp = client.post("/api/pcr-prep", json={
+            "preset": "2x_master_mix",
+            "reaction_count": 8,
+            "per_tube_volume_ul": 25,
+            "template_ul": 2,
+            "overage_factor": 1.1,
+        })
+        self.assertEqual(resp.status_code, 200)
+        plan = resp.get_json()
+        self.assertEqual(plan["reaction_count"], 8)
+        self.assertTrue(any(c["name"] == "2X PCR Master Mix" for c in plan["shared_components"]))
+
+        page = client.get("/experiment/exp05_pcr_gel").get_data(as_text=True)
+        self.assertIn("PCR Master Mix 即時試算", page)
+        self.assertIn("Ladder 已知大小 (bp)", page)
+        self.assertIn("電泳膠圖與估算設定", page)
 
 
 if __name__ == "__main__":
