@@ -318,6 +318,15 @@ class Exp07QpcrPlugin(BaseExperimentPlugin):
                 "reference_gene": ref_gene,
                 "calibrator_group": cal_group,
                 "biological_n": len(sample_records),
+                "display_spec": {
+                    "version": 1,
+                    "metrics": {
+                        "quant_method": {"label": "定量方法"},
+                        "reference_gene": {"label": "參考基因"},
+                        "calibrator_group": {"label": "校準對照組"},
+                        "biological_n": {"label": "獨立生物樣本數 (n)", "precision": 0},
+                    },
+                },
             },
             result_table=result_table,
             plotly_payload={

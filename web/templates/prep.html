@@ -4,15 +4,23 @@
 <style>
   .prep-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-    gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    gap: 20px;
     align-items: start;
+  }
+  .prep-grid > .card {
+    min-width: 0;
+  }
+  .prep-grid > .card h2 {
+    font-size: 1.05rem;
+    margin-bottom: 4px;
   }
   .prep-field {
     display: flex;
     flex-direction: column;
     gap: 5px;
     margin-bottom: 12px;
+    min-width: 0;
   }
   .prep-field label {
     font-size: 0.88rem;
@@ -33,6 +41,7 @@
     background: #fff;
     color: var(--text);
     width: 100%;
+    min-width: 0;
   }
   .prep-row select {
     width: 120px;
@@ -44,10 +53,11 @@
     border-radius: 8px;
     background: #edf7f4;
     border: 1px solid #cde5df;
+    min-width: 0;
   }
   .prep-result-metrics {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 10px;
     margin-top: 8px;
   }
@@ -65,6 +75,30 @@
   .prep-metric strong {
     font-size: 1.15rem;
     color: var(--teal);
+    font-variant-numeric: tabular-nums;
+  }
+  .prep-result .table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    border-color: #d5e8e4;
+  }
+  .prep-result table.prep-table {
+    width: 100%;
+    min-width: 0;
+    background: #fff;
+    border-collapse: collapse;
+  }
+  .prep-result table.prep-table th,
+  .prep-result table.prep-table td {
+    padding: 8px 10px;
+    white-space: normal;
+    word-break: break-word;
+  }
+  .prep-result table.prep-table th.num-col,
+  .prep-result table.prep-table td.num-col {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .prep-warn {
     margin-top: 12px;
@@ -102,6 +136,9 @@
     font-size: 0.74rem;
     font-weight: 700;
   }
+  @media (max-width: 520px) {
+    .prep-row { flex-wrap: wrap; }
+  }
 </style>
 
 <div class="workbench no-right">
@@ -113,8 +150,8 @@
 
   <main id="main-content" class="main-area">
     <div class="eyebrow"><span class="eyebrow-dot"></span>實驗前配液試算</div>
-    <h2>溶液稀釋與 PCR Master Mix 配液計算器</h2>
-    <p class="muted" style="margin-bottom:18px;">
+    <h1 style="font-size:1.5rem; margin-bottom:6px;">溶液稀釋與 PCR Master Mix 配液計算器</h1>
+    <p class="muted" style="margin-bottom:20px;">
       自動換算濃度單位、提醒微量吸取風險，並試算 PCR 共用配液。
     </p>
 
@@ -122,7 +159,7 @@
       <!-- 卡片一：一般溶液稀釋 -->
       <form method="post" class="card">
         <input type="hidden" name="form_type" value="dilution">
-        <h3 style="margin-bottom:4px;">1. 一般溶液稀釋 (C₁V₁ = C₂V₂)</h3>
+        <h2>1. 一般溶液稀釋 (C₁V₁ = C₂V₂)</h2>
         <p class="muted" style="margin-bottom:14px;">支援同類濃度單位自動換算（例如 mM 與 µM）。</p>
 
         <div class="prep-field">
@@ -164,11 +201,11 @@
         <button type="submit" class="btn">計算取用體積</button>
 
         {% if dilution_error %}
-          <div class="prep-error">輸入錯誤：{{ dilution_error }}</div>
+          <div class="prep-error" role="alert">輸入錯誤：{{ dilution_error }}</div>
         {% endif %}
 
         {% if dilution_result %}
-          <div class="prep-result">
+          <div class="prep-result" role="status" aria-live="polite">
             <div style="font-size:0.86rem; font-weight:700; color:var(--navy);">
               配製結果（單位：{{ dilution_result.conc_unit }}）
             </div>
@@ -192,7 +229,7 @@
       <!-- 卡片二：PCR Master Mix 共用配液 -->
       <form method="post" class="card">
         <input type="hidden" name="form_type" value="pcr">
-        <h3 style="margin-bottom:4px;">2. PCR Master Mix 共用／個別管配液</h3>
+        <h2>2. PCR Master Mix 共用／個別管配液</h2>
         <p class="muted" style="margin-bottom:14px;">先配製共用混合液分裝各管，再個別加入模板 DNA（無模板對照補水）。</p>
 
         <div class="prep-field">
@@ -229,45 +266,47 @@
         <button type="submit" class="btn">計算 PCR 配液</button>
 
         {% if pcr_error %}
-          <div class="prep-error">輸入錯誤：{{ pcr_error }}</div>
+          <div class="prep-error" role="alert">輸入錯誤：{{ pcr_error }}</div>
         {% endif %}
 
         {% if pcr_result %}
-          <div class="prep-result">
+          <div class="prep-result" role="status" aria-live="polite">
             <div style="font-size:0.86rem; font-weight:700; color:var(--navy); margin-bottom:8px;">
               共用 Master Mix 配製表（{{ pcr_result.reaction_count }} 管 × {{ pcr_result.overage_factor }} 預留倍率）
             </div>
-            <table class="data-table" style="background:#fff;">
-              <thead>
-                <tr>
-                  <th>共用成分</th>
-                  <th>濃度規格</th>
-                  <th>單管 (µL)</th>
-                  <th>共用總取量 (µL)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for comp in pcr_result.shared_components %}
+            <div class="table-wrap">
+              <table class="data-table prep-table">
+                <thead>
                   <tr>
-                    <td>
-                      {{ comp.name }}
-                      {% if comp.low_volume_warning %}
-                        <span class="low-vol-tag">&lt; 1 µL 警示</span>
-                      {% endif %}
-                    </td>
-                    <td>{{ comp.spec_label or '-' }}</td>
-                    <td>{{ comp.per_tube_ul }}</td>
-                    <td><strong>{{ comp.total_ul }}</strong></td>
+                    <th scope="col">共用成分</th>
+                    <th scope="col">濃度規格</th>
+                    <th scope="col" class="num-col">單管 (µL)</th>
+                    <th scope="col" class="num-col">共用總取量 (µL)</th>
                   </tr>
-                {% endfor %}
-                <tr style="background:#f8fafc;">
-                  <td><strong>個別管加入：模板 DNA</strong></td>
-                  <td>各管分開加（對照組補水）</td>
-                  <td><strong>{{ pcr_result.per_tube_template_ul }}</strong></td>
-                  <td>不混入 Master Mix</td>
-                </tr>
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {% for comp in pcr_result.shared_components %}
+                    <tr>
+                      <td>
+                        {{ comp.name }}
+                        {% if comp.low_volume_warning %}
+                          <span class="low-vol-tag">&lt; 1 µL 警示</span>
+                        {% endif %}
+                      </td>
+                      <td>{{ comp.spec_label or '-' }}</td>
+                      <td class="num-col">{{ comp.per_tube_ul }}</td>
+                      <td class="num-col"><strong>{{ comp.total_ul }}</strong></td>
+                    </tr>
+                  {% endfor %}
+                  <tr style="background:#f8fafc;">
+                    <td><strong>個別管加入：模板 DNA</strong></td>
+                    <td>各管分開加（對照組補水）</td>
+                    <td class="num-col"><strong>{{ pcr_result.per_tube_template_ul }}</strong></td>
+                    <td class="num-col">不混入</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
 
             {% if pcr_result.notes %}
               <details class="ui-fold">

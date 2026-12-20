@@ -361,12 +361,15 @@ input:disabled, select:disabled { background: #f5f8f7; color: #607578; }
 .event-list { padding: 0; list-style: none; }
 .event-list li { padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
 .event-list time { display: inline-block; color: var(--muted); font-size: 11px; margin-right: 15px; }
-.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0; border: 1px solid var(--border); border-radius: 7px; background: white; }
-.metric-item { padding: 14px; border-right: 1px solid var(--border); overflow-wrap: anywhere; }
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.metric-item { padding: 13px 14px; background: #fff; border: 0; overflow-wrap: anywhere; }
 .metric-item span, .metric-item strong { display: block; }
-.metric-item span { color: var(--muted); font-size: 11px; }
-.metric-item strong { margin-top: 5px; font-size: 15px; }
-.plot-area { min-height: 330px; width: 100%; }
+.metric-item span { color: var(--muted); font-size: 11px; font-weight: 600; }
+.metric-item strong { margin-top: 5px; font-size: 15px; color: var(--navy); font-variant-numeric: tabular-nums; }
+.plot-area { min-height: 330px; width: 100%; background: #fff; border: 1px solid #e6efef; border-radius: 7px; }
+#plot-container h4 { margin: 20px 0 8px; font-size: 14px; color: var(--navy); }
+#plot-container h4:first-child { margin-top: 0; }
+#plot-container .plot-area + .plot-area { margin-top: 16px; }
 .analysis-detail { margin: 10px 0; padding: 12px; border: 1px solid var(--border); border-radius: 7px; background: #fff; overflow-wrap: anywhere; }
 .analysis-detail summary { cursor: pointer; color: var(--navy); font-weight: 600; }
 .analysis-detail-table { max-height: 22rem; overflow: auto; margin-top: 10px; }
@@ -426,8 +429,12 @@ details.ui-fold[open] > summary { margin-bottom: 10px; }
 .manual-entry-box { background: #f7fbfa; border: 1px solid #cce3dd; border-radius: 8px; padding: 18px 20px; }
 .manual-entry-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 14px; margin-bottom: 14px; }
 .manual-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px 14px; }
+::selection { background: #cdeae5; color: var(--navy); }
+table.data-table th { white-space: nowrap; }
+table.data-table td { font-variant-numeric: tabular-nums; }
+.table-wrap { scrollbar-width: thin; scrollbar-color: #bfd6d3 transparent; }
 @media (max-width: 700px) { .pcr-flow-grid { grid-template-columns: 1fr; } }
-.assistant-column { min-width: 0; background: white; border-left: 1px solid var(--border); }
+.assistant-column { min-width: 0; background: white; border-left: 1px solid var(--border); position: sticky; top: 52px; align-self: start; max-height: calc(100vh - 52px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #cbdadb transparent; }
 .assistant-column .ai-panel { border: 0; padding: 20px 16px; color: #617779; font-size: 12px; }
 .assistant-heading { display: flex; justify-content: space-between; gap: 5px; }
 .assistant-column .ai-panel strong { color: var(--navy); }
@@ -435,7 +442,12 @@ details.ui-fold[open] > summary { margin-bottom: 10px; }
 .assistant-column .btn { padding: 6px 8px; font-size: 11px; }
 @media (max-width: 1100px) {
   .workspace-layout, .workspace-layout:not(.ai-collapsed) { grid-template-columns: minmax(0, 1fr); }
-  .assistant-column { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--border); }
+  .assistant-column { grid-column: 1 / -1; position: static; max-height: none; overflow-y: visible; border-left: 0; border-top: 1px solid var(--border); }
+}
+@media (max-width: 900px) {
+  .workbench.no-right { grid-template-columns: 1fr; }
+  .workbench.no-right > .sidebar { border-right: 0; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; }
+  .workbench.no-right > .sidebar a { margin-bottom: 0; }
 }
 @media (max-width: 700px) {
   .topbar { gap: 12px; padding: 0 15px; }

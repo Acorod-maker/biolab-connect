@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import math
 import re
+import warnings
 from collections import defaultdict
 from typing import Any
 
 import numpy as np
-from scipy.optimize import curve_fit
+from scipy.optimize import OptimizeWarning, curve_fit
 
 from contracts.base_experiment import BaseExperimentPlugin
 from contracts.schemas import (
@@ -243,14 +244,16 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
                     d0 = y_min if is_competitive else y_max
                     b0 = 1.0 if is_competitive else -1.0
                     c0 = float(np.median(unique_conc))
-                    popt, _ = curve_fit(
-                        _four_pl,
-                        std_x,
-                        std_y,
-                        p0=[a0, b0, c0, d0],
-                        bounds=([-np.inf, -10.0, 1e-9, -np.inf], [np.inf, 10.0, np.inf, np.inf]),
-                        maxfev=10000,
-                    )
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", OptimizeWarning)
+                        popt, _ = curve_fit(
+                            _four_pl,
+                            std_x,
+                            std_y,
+                            p0=[a0, b0, c0, d0],
+                            bounds=([-np.inf, -10.0, 1e-9, -np.inf], [np.inf, 10.0, np.inf, np.inf]),
+                            maxfev=10000,
+                        )
                     a_fit, b_fit, c_fit, d_fit = [float(v) for v in popt]
                     fit_params = {"A": a_fit, "B": b_fit, "C": c_fit, "D": d_fit}
                     predict_y = lambda xv: _four_pl(np.asarray(xv, dtype=float), a_fit, b_fit, c_fit, d_fit)
@@ -459,6 +462,7 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
         # 5. Optional 96-well plate heatmap & edge-effect detection (only when well_pos exists!)
         has_wells = False
         plate_matrix: list[list[float | None]] = [[None for _ in range(12)] for _ in range(8)]
+        plate_text: list[list[str]] = [["" for _ in range(12)] for _ in range(8)]
         edge_vals: list[float] = []
         inner_vals: list[float] = []
         for r in rows:
@@ -467,19 +471,36 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
                 has_wells = True
                 ri, ci, is_edge = parsed
                 plate_matrix[ri][ci] = round(float(r.value), 4)
+                plate_text[ri][ci] = f"{r.well_pos}｜{r.sample_id} ({r.sample_role})<br>OD: {r.value:.4f}"
                 if r.sample_role == "blank":
                     (edge_vals if is_edge else inner_vals).append(float(r.value))
 
+        extra_figures: list[dict[str, Any]] = []
         if has_wells:
-            traces.append(
+            extra_figures.append(
                 {
-                    "type": "heatmap",
-                    "z": plate_matrix,
-                    "x": [str(i) for i in range(1, 13)],
-                    "y": list("ABCDEFGH"),
-                    "name": "96 孔盤訊號熱圖",
-                    "visible": "legendonly",
-                    "colorscale": "YlOrRd",
+                    "title": "96 孔盤訊號熱圖",
+                    "traces": [
+                        {
+                            "type": "heatmap",
+                            "z": plate_matrix,
+                            "x": [str(i) for i in range(1, 13)],
+                            "y": list("ABCDEFGH"),
+                            "text": plate_text,
+                            "hovertemplate": "%{text}<extra></extra>",
+                            "name": "96 孔盤訊號熱圖",
+                            "colorscale": "YlOrRd",
+                            "colorbar": {"title": "OD"},
+                            "xgap": 2,
+                            "ygap": 2,
+                        }
+                    ],
+                    "layout": {
+                        "title": "96 孔盤原始吸光值分布熱圖（檢視邊緣效應與孔位異常）",
+                        "xaxis": {"title": "孔盤欄位 (1–12)", "type": "category", "automargin": True},
+                        "yaxis": {"title": "孔盤列位 (A–H)", "type": "category", "autorange": "reversed", "automargin": True},
+                        "margin": {"l": 68, "r": 32, "t": 54, "b": 56},
+                    },
                 }
             )
             if edge_vals and inner_vals and (np.mean(edge_vals) - np.mean(inner_vals)) > 0.1:
@@ -496,9 +517,15 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
             "xaxis": {
                 "title": "標準品濃度 (ng/mL)",
                 "type": "log" if active_model != "Linear (線性回歸)" and np.all(std_x > 0) else "linear",
+                "automargin": True,
             },
-            "yaxis": {"title": "淨吸光值 ΔOD"},
+            "yaxis": {"title": "淨吸光值 ΔOD", "automargin": True},
+            "margin": {"l": 72, "r": 24, "t": 50, "b": 56},
         }
+
+        plotly_payload: dict[str, Any] = {"traces": traces, "layout": layout}
+        if extra_figures:
+            plotly_payload["figures"] = extra_figures
 
         return AnalysisSummary(
             run_id=metadata.run_id,
@@ -514,9 +541,32 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
                 "has_plate_heatmap": has_wells,
                 "biological_n": len(bio_ids),
                 "fit_params": {k: round(v, 4) for k, v in fit_params.items()},
+                "display_spec": {
+                    "version": 1,
+                    "metrics": {
+                        "model_used": {"label": "標準曲線模型"},
+                        "r_squared": {"label": "曲線擬合 R²", "precision": 4},
+                        "blank_mean": {"label": "空白均值 (OD)", "precision": 4},
+                        "has_plate_heatmap": {"label": "96 孔盤熱圖"},
+                        "biological_n": {"label": "獨立生物樣本數 (n)", "precision": 0},
+                        "fit_params": {"label": "擬合參數明細", "group": "detail"},
+                    },
+                    "results": {
+                        "sample_id": {"label": "樣本編號"},
+                        "role": {"label": "類型"},
+                        "biological_repeat_id": {"label": "生物重複"},
+                        "tech_n": {"label": "技術重複數", "precision": 0},
+                        "mean_net_od": {"label": "淨吸光均值", "precision": 4},
+                        "tech_cv_pct": {"label": "技術 CV (%)", "precision": 2},
+                        "sample_conc_ng_ml": {"label": "測得濃度 (ng/mL)", "precision": 3},
+                        "dilution_factor": {"label": "稀釋倍數", "precision": 1},
+                        "stock_conc_ng_ml": {"label": "原液濃度 (ng/mL)", "precision": 2},
+                        "range_status": {"label": "範圍判讀"},
+                    },
+                },
             },
             result_table=result_table,
-            plotly_payload={"traces": traces, "layout": layout},
+            plotly_payload=plotly_payload,
             three_sentences=ThreeSentences(
                 what_calculated=f"已使用 {active_model.split(' ')[0]}（R²={r_squared:.4f}）完成 {len(result_table)} 組樣本之 ELISA 濃度推估（獨立生物重複 n={len(bio_ids)}）。",
                 based_on_what=f"依據同盤標準品（{len(stds)} 點）、空白處理「{blank_handling}」" + ("及 96 孔盤孔位熱圖。" if has_wells else "（未提供孔位，未產生孔盤熱圖）。"),
