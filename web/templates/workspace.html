@@ -33,6 +33,7 @@
       </a>
     {% endfor %}
     <div class="sidebar-label">共用工具</div>
+    <a href="/compare">跨組可比較性檢查 <span aria-hidden="true">↗</span></a>
     <a href="{{ url_for('prep.prep_view') }}">配液計算器 <span aria-hidden="true">↗</span></a>
     <a href="{{ url_for('practice.practice_view') }}">案例練習庫 <span aria-hidden="true">↗</span></a>
   </aside>
@@ -47,8 +48,16 @@
       <span class="sr-only">{{ '第一版已開放' if plugin.is_implemented else '籌備中' }}</span>
     </div>
     {% if not initial %}
-    <div class="run-strip">{% if is_saved %}<span>編號 <code>{{ meta.run_id }}</code></span>{% endif %}<span>組別 <strong>{{ meta.group_id or '待確認' }}</strong></span>
+    <div class="run-strip" aria-label="本次實驗科學狀態摘要">
+      {% if is_saved %}<span>編號 <code>{{ meta.run_id }}</code></span>{% endif %}
+      <span>組別 <strong>{{ meta.group_id or '待確認' }}</strong></span>
+      {% if status_strip.method %}<span>方法 <strong>{{ status_strip.method }}</strong></span>{% endif %}
       <span>來源 <strong>{% if draft_id and not rows %}尚未載入{% elif is_saved %}{{ saved_source }}{% elif not meta.is_synthetic_demo %}使用者資料{% elif meta.run_id.startswith('DEMO') %}教學示範{% elif source_file %}{{ '合成資料衍生' if meta.parent_run_id else '使用者匯入合成資料' }}{% elif not meta.parent_run_id %}教學示範{% else %}示範衍生{% endif %}</strong></span>
+      {% for hl in status_strip.highlights %}
+        <span class="run-strip-cond">{{ hl.label }} <strong>{{ hl.value }}</strong></span>
+      {% endfor %}
+      {% if status_strip.bio_n > 0 %}<span>生物重複 <strong>n = {{ status_strip.bio_n }}</strong></span>{% endif %}
+      <button type="button" class="qc-pill qc-pill-{{ status_strip.qc.tone }}" data-go-tab="5" title="點擊檢視 05 品質與差異">{{ status_strip.qc.label }}</button>
     </div>
     {% endif %}
     {% if not plugin.is_implemented %}<div class="notice notice-info">此卡帶為規格與示意圖預覽，尚未開放正式分析。</div>{% endif %}

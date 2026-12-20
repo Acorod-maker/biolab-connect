@@ -112,6 +112,31 @@
         {% endfor %}
       </div>
     </details>
+
+    <details class="ai-fold biomni-fold" id="biomni-fold">
+      <summary>
+        <span>進階研究：Biomni Agent（Colab 選配）</span>
+        <span id="biomni-status-dot" class="biomni-dot biomni-dot-idle" aria-hidden="true"></span>
+      </summary>
+      <div class="ai-fold-body biomni-body">
+        <div class="biomni-status-row">
+          <span id="biomni-status-text" class="muted">展開時將檢查本機 <code>.env</code> 橋接狀態…</span>
+          <button type="button" class="btn btn-outline btn-small" id="biomni-ping-btn">測試連線</button>
+        </div>
+        <p class="biomni-note muted">唯讀、強制去識別化；僅供延伸生醫文獻／實驗設計討論，不會更動站內數據。</p>
+        <div style="display:flex; gap:6px; margin-top:6px;">
+          <input
+            id="biomni-user-input"
+            type="text"
+            placeholder="輸入想請 Biomni 延伸查詢的問題..."
+            style="flex:1; padding:6px 8px; border:1px solid var(--border); border-radius:6px; font-size:12px;"
+            onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitBiomniQuery(); }"
+          >
+          <button type="button" class="btn btn-small" id="biomni-send-btn" onclick="submitBiomniQuery()">查詢</button>
+        </div>
+        <div id="biomni-output" class="biomni-output" hidden role="status" aria-live="polite"></div>
+      </div>
+    </details>
   </div>
 </aside>
 
@@ -282,6 +307,134 @@
       if (!msg) return;
       input.value = "";
       window.sendAssistantAction("", msg);
+    };
+
+    const biomniFold = document.getElementById("biomni-fold");
+    const biomniDot = document.getElementById("biomni-status-dot");
+    const biomniStatusText = document.getElementById("biomni-status-text");
+    const biomniPingBtn = document.getElementById("biomni-ping-btn");
+    const biomniOutput = document.getElementById("biomni-output");
+    let biomniChecked = false;
+
+    async function refreshBiomniStatus(ping) {
+      if (!biomniStatusText) return;
+      biomniStatusText.textContent = ping ? "正在測試 Colab 橋接連線…" : "正在檢查 Biomni 設定…";
+      if (biomniPingBtn) biomniPingBtn.disabled = true;
+      try {
+        const resp = await fetch(ping ? "/api/biomni/status?ping=1" : "/api/biomni/status");
+        const st = await resp.json();
+        biomniChecked = true;
+        if (!st.configured) {
+          biomniStatusText.textContent = "未設定 BIOMNI_API_URL（選配，不影響主小助手）";
+          if (biomniDot) biomniDot.className = "biomni-dot biomni-dot-idle";
+        } else if (ping && st.reachable === true) {
+          biomniStatusText.textContent = `連線正常（${st.endpoint_host}）`;
+          if (biomniDot) biomniDot.className = "biomni-dot biomni-dot-ok";
+        } else if (ping && st.reachable === false) {
+          biomniStatusText.textContent = st.message || `無法連線（${st.endpoint_host}）`;
+          if (biomniDot) biomniDot.className = "biomni-dot biomni-dot-warn";
+        } else {
+          biomniStatusText.textContent = `已設定端點：${st.endpoint_host}`;
+          if (biomniDot) biomniDot.className = "biomni-dot biomni-dot-ok";
+        }
+      } catch (err) {
+        biomniStatusText.textContent = "無法取得 Biomni 狀態，請稍後再試。";
+        if (biomniDot) biomniDot.className = "biomni-dot biomni-dot-warn";
+      } finally {
+        if (biomniPingBtn) biomniPingBtn.disabled = false;
+      }
+    }
+
+    if (biomniFold) {
+      biomniFold.addEventListener("toggle", function () {
+        if (biomniFold.open && !biomniChecked) {
+          refreshBiomniStatus(false);
+        }
+      });
+    }
+    if (biomniPingBtn) {
+      biomniPingBtn.addEventListener("click", function () {
+        refreshBiomniStatus(true);
+      });
+    }
+
+    window.submitBiomniQuery = async function () {
+      const input = document.getElementById("biomni-user-input");
+      const sendBtn = document.getElementById("biomni-send-btn");
+      if (!input || !biomniOutput) return;
+      const question = (input.value || "").trim();
+      if (!question) return;
+
+      biomniOutput.hidden = false;
+      biomniOutput.className = "biomni-output";
+      biomniOutput.textContent = "Biomni Agent 推理中（唯讀去識別化查詢，請稍候）…";
+      if (sendBtn) sendBtn.disabled = true;
+
+      try {
+        const resp = await fetch("/api/biomni/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            exp_id: expId,
+            run_id: runId,
+            draft_id: draftId,
+            question: question
+          })
+        });
+        const res = await resp.json();
+        biomniOutput.replaceChildren();
+        if (res.status === "blocked") {
+          biomniOutput.className = "biomni-output tone-error";
+        } else if (res.status === "unconfigured" || res.status === "error") {
+          biomniOutput.className = "biomni-output tone-warn";
+        } else {
+          biomniOutput.className = "biomni-output";
+          input.value = "";
+        }
+
+        const p = document.createElement("div");
+        p.textContent = res.answer || res.error || "Biomni 未回傳內容。";
+        biomniOutput.appendChild(p);
+
+        if (Array.isArray(res.steps) && res.steps.length) {
+          const det = document.createElement("details");
+          det.className = "biomni-meta-fold";
+          const sum = document.createElement("summary");
+          sum.textContent = `推理步驟（${res.steps.length} 步）`;
+          const ul = document.createElement("ul");
+          ul.style.margin = "4px 0 0";
+          ul.style.paddingLeft = "16px";
+          res.steps.forEach(function (step) {
+            const li = document.createElement("li");
+            li.textContent = step;
+            ul.appendChild(li);
+          });
+          det.append(sum, ul);
+          biomniOutput.appendChild(det);
+        }
+
+        if (Array.isArray(res.citations) && res.citations.length) {
+          const det = document.createElement("details");
+          det.className = "biomni-meta-fold";
+          const sum = document.createElement("summary");
+          sum.textContent = `參考資料（${res.citations.length} 筆）`;
+          const ul = document.createElement("ul");
+          ul.style.margin = "4px 0 0";
+          ul.style.paddingLeft = "16px";
+          res.citations.forEach(function (cite) {
+            const li = document.createElement("li");
+            li.textContent = cite;
+            ul.appendChild(li);
+          });
+          det.append(sum, ul);
+          biomniOutput.appendChild(det);
+        }
+      } catch (err) {
+        biomniOutput.className = "biomni-output tone-warn";
+        biomniOutput.textContent = "Biomni 連線失敗；不影響站內數據與內建小助手。";
+      } finally {
+        if (sendBtn) sendBtn.disabled = false;
+      }
     };
   })();
 </script>

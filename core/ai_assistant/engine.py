@@ -29,6 +29,8 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 REFERENCE_CARDS_PATH = ROOT_DIR / "fixtures" / "reference_cards.json"
 
 MAX_USER_MESSAGE_CHARS = 1000
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 GUARDRAIL_SYSTEM_PROMPT = """你是 BioLab Connect 生化實驗學習平台的唯讀科學助教小助手。
 請嚴格遵守以下科學與安全護欄：
@@ -123,6 +125,8 @@ _FLAG_KEYWORD_HINTS: dict[str, tuple[str, ...]] = {
     "UNSATURATED": ("飽和", "Km", "受質"),
     "REPLICATE": ("重複", "生物重複", "技術重複"),
     "BLANK": ("空白", "歸零"),
+    "RECOVERY_OVER_100": ("回收率超過 100%", "超過 100%"),
+    "SPECIFIC_ACTIVITY_DROP": ("比活性", "不升反降"),
 }
 
 _DEFAULT_RULE: dict[str, Any] = {
@@ -193,6 +197,8 @@ def _select_rule_for_state(
         [*(f.code for f in summary.quality_flags), *(f.message for f in summary.quality_flags), *summary.missing_fields]
     ).upper()
     has_ntc_flag = "NTC" in flag_codes_upper
+    has_recovery_over_100 = "RECOVERY_OVER_100" in flag_codes_upper
+    has_spec_drop = "SPECIFIC_ACTIVITY_DROP" in flag_codes_upper
 
     best_rule = rules[0]
     best_score = -999
@@ -211,8 +217,12 @@ def _select_rule_for_state(
                     score += 4
                 elif any(h.lower() in detail_lower for h in hints):
                     score += 1
-        # 若數據並無 NTC 異常旗標，避免誤選主現象為「NTC 出現條帶／污染」之規則
+        # 若數據並無對應異常旗標，避免誤選主現象為嚴重異常之規則
         if not has_ntc_flag and ("ntc" in phenom_lower or "無模板對照" in phenom_lower):
+            score -= 6
+        if not has_recovery_over_100 and "超過 100%" in phenom_lower:
+            score -= 6
+        if not has_spec_drop and "不升反降" in phenom_lower:
             score -= 6
         if score > best_score:
             best_score = score
@@ -353,7 +363,8 @@ def build_assistant_response(
         )
 
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    model_name = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model_name = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    fallback_model = os.getenv("GEMINI_FALLBACK_MODEL", DEFAULT_GEMINI_FALLBACK_MODEL).strip()
     mode: str = "offline_rules"
     mode_badge = "離線規則提示模式（免 API 保護中）"
     chat_reply = ""
@@ -382,9 +393,24 @@ def build_assistant_response(
                 ref_cards=ref_cards,
                 answered_history=answered_history,
             )
+            used_fallback = False
+            if not llm_text and fallback_model and fallback_model != model_name:
+                llm_text = _call_gemini_rest_api(
+                    api_key=api_key,
+                    model_name=fallback_model,
+                    summary=summary,
+                    user_message=cleaned_msg,
+                    ref_cards=ref_cards,
+                    answered_history=answered_history,
+                )
+                used_fallback = bool(llm_text)
             if llm_text:
                 mode = "online_llm"
-                mode_badge = "AI 連線護欄模式"
+                mode_badge = (
+                    f"AI 連線護欄模式（備援 {fallback_model}）"
+                    if used_fallback
+                    else "AI 連線護欄模式"
+                )
                 chat_reply = _enforce_output_guardrail(llm_text)
             else:
                 mode = "offline_rules"

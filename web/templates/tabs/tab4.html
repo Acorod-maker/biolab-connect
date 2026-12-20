@@ -20,7 +20,10 @@
       </div>
     {% endif %}
     <h3>關鍵結果</h3><div class="metric-grid">{% for item in display.summary %}<div class="metric-item"><span>{{ item.label }}</span><strong>{{ render_value(item.node) }}</strong>{% if item.description %}<small>{{ item.description }}</small>{% endif %}</div>{% else %}<div class="metric-item">目前沒有統計摘要。</div>{% endfor %}</div>
-    <div class="subheading"><div><h3>互動圖表</h3><p>點選圖上資料點可查看對應原始數據；移至圖表右上角可點相機圖示下載圖片。</p></div></div>
+    <div class="subheading">
+      <div><h3>互動圖表</h3><p>點選圖上資料點可查看對應原始數據；移至圖表右上角可點相機圖示下載圖片。</p></div>
+      <button type="button" id="plot-layout-toggle" class="btn btn-outline btn-small" hidden aria-pressed="false" title="於寬螢幕並列比較多張圖表">雙圖並排</button>
+    </div>
     <div id="plot-container"><div class="loading-state">正在載入圖表…</div></div>
     <p id="plot-message" class="muted" role="status"></p>
     <div class="subheading"><div><h3>樣本分析結果表</h3></div></div>

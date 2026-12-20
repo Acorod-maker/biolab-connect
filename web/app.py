@@ -10,6 +10,7 @@ from flask import Flask
 
 from scripts.seed_db import seed_database
 from web.routes_api import bp_api
+from web.routes_compare import bp_compare
 from web.routes_home import bp_home
 from web.routes_practice import bp_practice
 from web.routes_prep import bp_prep
@@ -32,6 +33,7 @@ def create_app() -> Flask:
     app.register_blueprint(bp_workspace)
     app.register_blueprint(bp_prep)
     app.register_blueprint(bp_practice)
+    app.register_blueprint(bp_compare)
     app.register_blueprint(bp_api)
     return app
 

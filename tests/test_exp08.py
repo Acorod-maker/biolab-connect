@@ -31,6 +31,27 @@ class TestExp08GrowthCurve(unittest.TestCase):
         summary = self.plugin.analyze(rows, meta)
         self.assertEqual(summary.metrics["exp_window"], [60.0, 180.0])
 
+    def test_plate_path_length_and_time_unit_conversion(self) -> None:
+        meta, rows = self.plugin.load_demo_dataset()
+        meta.conditions["path_length_mode"] = "96 孔盤 (~0.5 cm 光徑，線性上限 ~0.5)"
+        meta.conditions["time_unit"] = "hr"
+        rows_with_min = [
+            ObservationRow(
+                r.run_id, r.group_id, r.sample_id, r.sample_role,
+                r.biological_repeat_id, r.technical_repeat_id,
+                r.value, r.unit, r.known_conc, r.dilution_factor,
+                time_min=r.time_min, extra={"time_unit": "min"},
+            )
+            for r in rows
+        ]
+        summary = self.plugin.analyze(rows_with_min, meta)
+        codes = {f.code for f in summary.quality_flags}
+        self.assertIn("PATH_LENGTH_PLATE_NOTE", codes)
+        self.assertIn("HIGH_OD_UNDILUTED", codes)
+        # Doubling time ~30 min == ~0.5 hr
+        self.assertIsNotNone(summary.metrics["doubling_time"])
+        self.assertAlmostEqual(summary.metrics["doubling_time"], 0.5, delta=0.1)
+
 
 if __name__ == "__main__":
     unittest.main()

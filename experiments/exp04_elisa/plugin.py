@@ -175,7 +175,7 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
             method_version="Sandwich ELISA (4PL)",
             conditions={
                 "assay_type": "Sandwich (正相關)",
-                "curve_model": "4PL (四參數對數曲線)",
+                "curve_model": "4PL S 型曲線 (標準建議)",
                 "blank_handling": "系統扣除空白均值",
                 "cv_threshold_pct": 15,
                 "kit_lot": "KIT-2026A",
@@ -398,10 +398,18 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
                 else:
                     stock_conc = round(est_conc * float(dil), 3)
 
+            role_label_map = {
+                "blank": "空白對照",
+                "standard": "標準品",
+                "unknown": "未知樣本",
+                "positive_ctrl": "陽性對照",
+                "negative_ctrl": "陰性對照",
+                "reference": "參考組",
+            }
             result_table.append(
                 {
                     "sample_id": sample_id,
-                    "role": grp_rows[0].sample_role,
+                    "role": role_label_map.get(grp_rows[0].sample_role, grp_rows[0].sample_role),
                     "biological_repeat_id": bio_id,
                     "tech_n": len(grp_rows),
                     "mean_net_od": round(mean_net_od, 4),
@@ -463,6 +471,14 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
         has_wells = False
         plate_matrix: list[list[float | None]] = [[None for _ in range(12)] for _ in range(8)]
         plate_text: list[list[str]] = [["" for _ in range(12)] for _ in range(8)]
+        plate_labels: list[list[str]] = [["" for _ in range(12)] for _ in range(8)]
+        _well_tag = {
+            "blank": "BLK",
+            "standard": "STD",
+            "unknown": "UNK",
+            "positive_ctrl": "POS",
+            "negative_ctrl": "NEG",
+        }
         edge_vals: list[float] = []
         inner_vals: list[float] = []
         for r in rows:
@@ -472,6 +488,7 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
                 ri, ci, is_edge = parsed
                 plate_matrix[ri][ci] = round(float(r.value), 4)
                 plate_text[ri][ci] = f"{r.well_pos}｜{r.sample_id} ({r.sample_role})<br>OD: {r.value:.4f}"
+                plate_labels[ri][ci] = _well_tag.get(r.sample_role, "DAT")
                 if r.sample_role == "blank":
                     (edge_vals if is_edge else inner_vals).append(float(r.value))
 
@@ -486,8 +503,12 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
                             "z": plate_matrix,
                             "x": [str(i) for i in range(1, 13)],
                             "y": list("ABCDEFGH"),
-                            "text": plate_text,
-                            "hovertemplate": "%{text}<extra></extra>",
+                            "text": plate_labels,
+                            "customdata": plate_text,
+                            "texttemplate": "%{text}",
+                            "textfont": {"size": 9},
+                            "hovertemplate": "%{customdata}<extra></extra>",
+                            "hoverongaps": False,
                             "name": "96 孔盤訊號熱圖",
                             "colorscale": "YlOrRd",
                             "colorbar": {"title": "OD"},
@@ -497,8 +518,9 @@ class Exp04ElisaPlugin(BaseExperimentPlugin):
                     ],
                     "layout": {
                         "title": "96 孔盤原始吸光值分布熱圖（檢視邊緣效應與孔位異常）",
-                        "xaxis": {"title": "孔盤欄位 (1–12)", "type": "category", "automargin": True},
-                        "yaxis": {"title": "孔盤列位 (A–H)", "type": "category", "autorange": "reversed", "automargin": True},
+                        "plot_bgcolor": "#eef3f4",
+                        "xaxis": {"title": "孔盤欄位 (1–12)", "type": "category", "automargin": True, "showgrid": True, "gridcolor": "#d5e0e3"},
+                        "yaxis": {"title": "孔盤列位 (A–H)", "type": "category", "autorange": "reversed", "automargin": True, "showgrid": True, "gridcolor": "#d5e0e3"},
                         "margin": {"l": 68, "r": 32, "t": 54, "b": 56},
                     },
                 }

@@ -5,6 +5,7 @@
   <div class="input-mode-tabs" role="tablist" aria-label="資料輸入方式">
     <button type="button" class="input-mode-btn {% if not show_upload_first %}active{% endif %}" data-input-mode="manual" aria-selected="{{ 'false' if show_upload_first else 'true' }}">✏️ 逐筆輸入（免 CSV）</button>
     <button type="button" class="input-mode-btn {% if show_upload_first %}active{% endif %}" data-input-mode="upload" aria-selected="{{ 'true' if show_upload_first else 'false' }}">📁 上傳 CSV／Excel 檔案</button>
+    <button type="button" class="input-mode-btn" data-input-mode="paste" aria-selected="false">📋 從 Excel 貼上（批次）</button>
   </div>
 
   <!-- 方式一：逐筆輸入（免準備 CSV） -->
@@ -76,6 +77,39 @@
       </div>
     </form>
   </div>
+
+  <!-- 方式三：從 Excel／Google Sheets 直接複製貼上（TSV/CSV 批次匯入） -->
+  <div id="input-panel-paste" hidden>
+    <form class="paste-box" method="post" action="{{ url_for('workspace.import_file', exp_id=plugin.exp_id, draft_id=draft_id) if draft_id else url_for('workspace.direct_import', exp_id=plugin.exp_id) }}" id="paste-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if draft_id %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
+      <div class="manual-entry-header">
+        <strong>從 Excel 或 Google Sheets 直接貼上表格</strong>
+        <span class="muted">連同第一列標題一起選取、按 <code>Ctrl+C</code> 後直接貼在下方（自動識別 Tab 分隔與中文欄名）。</span>
+      </div>
+      <div class="field">
+        <label for="paste-table-input">貼上表格內容（含標題列）</label>
+        <textarea
+          id="paste-table-input"
+          name="pasted_table"
+          rows="8"
+          class="paste-textarea"
+          required
+          placeholder="樣本編號&#9;樣本類型&#9;生物重複&#9;技術重複&#9;已知濃度&#9;稀釋倍數&#9;吸光值&#9;單位&#10;Blank_1&#9;空白&#9;B1&#9;T1&#9;0&#9;1&#9;0.042&#9;OD595&#10;Std_1&#9;標準品&#9;B1&#9;T1&#9;200&#9;1&#9;0.245&#9;OD595"
+        ></textarea>
+      </div>
+      <div id="paste-preview-status" class="paste-preview-status muted" role="status" aria-live="polite">尚未貼上內容；支援 Tab（Excel 直接貼上）與逗號分隔（CSV）。</div>
+      <div class="paste-controls-row">
+        <div class="field grow">
+          <label for="paste-group">組別（若貼上內容已有 <code>group_id</code> 欄可留空）</label>
+          <input id="paste-group" name="group_id" value="{{ meta.group_id if draft_id and meta.group_id else 'Group_01' }}" placeholder="例如 Group_01">
+        </div>
+        <label class="checkbox-label"><input type="checkbox" name="synthetic" value="yes"> 這是練習用的模擬資料</label>
+        <button class="btn" type="submit">檢查並批次匯入</button>
+      </div>
+      {% if meta.parent_run_id %}<p class="muted" style="margin:8px 0 0;"><strong>重做保護：</strong>批次貼上仍會通過重做指紋驗證，不可刪除或改寫前一版本已記錄的原始量測列。</p>{% endif %}
+    </form>
+  </div>
   {% else %}<div class="notice notice-info">目前為已儲存版本，如需補填欄位或調整條件，請至「07 儲存與重做」建立重做草稿。</div>{% endif %}
   <div class="button-row compact">
     <a class="text-link" href="{{ url_for('workspace.template_xlsx', exp_id=plugin.exp_id) }}">下載 Excel 範本（含範例＋說明）↓</a>
@@ -135,7 +169,7 @@
   </form>
   {% endif %}
   {% endif %}
-  <details id="raw-data-fold" class="ui-fold" {% if draft_id and ((summary and summary.missing_fields) or not source_file) %}open{% endif %}>
+  <details id="raw-data-fold" class="ui-fold" open>
     <summary>展開數據列表（共 {{ rows|length }} 筆）</summary>
     <div class="table-wrap observation-wrap"><table class="data-table"><thead><tr><th>列</th><th>樣本編號</th><th>樣本類型</th><th>生物重複</th><th>技術重複</th><th>{{ field_labels.get('known_conc', '已知濃度') }}</th><th>稀釋倍數</th><th>{{ field_labels.get('value', '量測值') }}</th><th>單位</th><th>孔位</th><th>時間</th><th>泳道</th><th>其他註記</th>{% if draft_id and not meta.parent_run_id %}<th>操作</th>{% endif %}</tr></thead><tbody id="observation-body"></tbody></table></div>
     <div class="pagination"><button type="button" class="btn btn-outline btn-small" id="rows-prev">上一頁</button><span id="rows-page" aria-live="polite"></span><button type="button" class="btn btn-outline btn-small" id="rows-next">下一頁</button></div>

@@ -140,7 +140,7 @@ class Exp06WesternBlotPlugin(BaseExperimentPlugin):
             method_version="Western Blot (Housekeeping Normalization)",
             conditions={
                 "normalization_mode": "Housekeeping 內參蛋白正規化",
-                "background_mode": "各泳道個別扣背景 (extra.background)",
+                "background_mode": "各泳道個別扣背景",
                 "global_background": 0,
                 "saturation_bit_depth": "16-bit (上限 65535)",
                 "custom_saturation_limit": 65535,

@@ -211,6 +211,37 @@ class TestTwoInOneAiAssistant(unittest.TestCase):
         self.assertEqual(resp.next_question.question_id, "PCR-Q3")
         self.assertNotIn("無模板對照組（NTC）出現條帶", resp.observed_phenomenon)
 
+    def test_default_model_upgraded_and_429_fallback_works(self) -> None:
+        from core.ai_assistant.engine import DEFAULT_GEMINI_FALLBACK_MODEL, DEFAULT_GEMINI_MODEL
+
+        self.assertEqual(DEFAULT_GEMINI_MODEL, "gemini-3.8-flash")
+        self.assertEqual(DEFAULT_GEMINI_FALLBACK_MODEL, "gemini-3.5-flash-lite")
+
+        summary = _sample_summary()
+        rules = _sample_rules()
+        rate_limited = MagicMock()
+        rate_limited.status_code = 429
+        ok_resp = MagicMock()
+        ok_resp.status_code = 200
+        ok_resp.json.return_value = {
+            "candidates": [{"content": {"parts": [{"text": "建議優先補填未知樣本稀釋倍數再推算原液濃度。"}]}}]
+        }
+
+        env_only_key = {k: v for k, v in os.environ.items() if k not in ("GEMINI_MODEL", "GEMINI_FALLBACK_MODEL")}
+        env_only_key["GEMINI_API_KEY"] = "fake-test-key"
+        with patch.dict(os.environ, env_only_key, clear=True):
+            with patch("core.ai_assistant.engine.requests.post", side_effect=[rate_limited, ok_resp]) as mock_post:
+                resp = build_assistant_response(summary, rules, user_message="缺稀釋倍數怎麼辦？")
+
+        self.assertEqual(resp.mode, "online_llm")
+        self.assertIn("gemini-3.5-flash-lite", resp.mode_badge)
+        self.assertIn("稀釋倍數", resp.chat_reply)
+        self.assertEqual(mock_post.call_count, 2)
+        first_url = mock_post.call_args_list[0].args[0]
+        second_url = mock_post.call_args_list[1].args[0]
+        self.assertIn("gemini-3.8-flash:generateContent", first_url)
+        self.assertIn("gemini-3.5-flash-lite:generateContent", second_url)
+
 
 if __name__ == "__main__":
     unittest.main()

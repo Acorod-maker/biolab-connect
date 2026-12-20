@@ -11,7 +11,29 @@
       if (el.offsetWidth && el.data) window.Plotly.Plots.resize(el);
     });
   }
+  let activeTabNumber = Number(data.selectedTab || 1);
+  let aiAutoCollapsed = false;
+  let aiUserPinnedOnTab2 = false;
+  const aiToggle = document.getElementById("toggle-ai");
+  function setAiCollapsed(closed) {
+    layout.classList.toggle("ai-collapsed", closed);
+    if (aiToggle) aiToggle.setAttribute("aria-expanded", String(!closed));
+    window.setTimeout(resizePlots, 30);
+  }
+  function applySmartAiLayout(tabNumber) {
+    if (window.innerWidth <= 1100) return;
+    if (tabNumber === 2) {
+      if (!aiUserPinnedOnTab2 && !layout.classList.contains("ai-collapsed")) {
+        aiAutoCollapsed = true;
+        setAiCollapsed(true);
+      }
+    } else if (aiAutoCollapsed) {
+      aiAutoCollapsed = false;
+      setAiCollapsed(false);
+    }
+  }
   function selectTab(number, focus = false, preventScroll = false) {
+    activeTabNumber = number;
     tabs.forEach(tab => {
       const selected = Number(tab.dataset.tab) === number;
       tab.classList.toggle("active", selected);
@@ -20,7 +42,8 @@
       document.getElementById(`tab-${tab.dataset.tab}`).hidden = !selected;
       if (selected && focus) tab.focus({ preventScroll });
     });
-    if (number === 4) window.setTimeout(resizePlots, 30);
+    applySmartAiLayout(number);
+    if (number === 4) window.setTimeout(resizePlots, 40);
   }
   tabs.forEach((tab, index) => {
     tab.addEventListener("click", () => selectTab(Number(tab.dataset.tab)));
@@ -65,14 +88,17 @@
       if (navToggle) navToggle.focus();
     }
   });
-  const aiToggle = document.getElementById("toggle-ai");
   if (aiToggle) {
     aiToggle.addEventListener("click", () => {
-      const closed = layout.classList.toggle("ai-collapsed");
-      aiToggle.setAttribute("aria-expanded", String(!closed));
-      window.setTimeout(resizePlots, 30);
+      const closed = !layout.classList.contains("ai-collapsed");
+      aiAutoCollapsed = false;
+      if (activeTabNumber === 2) {
+        aiUserPinnedOnTab2 = !closed;
+      }
+      setAiCollapsed(closed);
     });
   }
+  applySmartAiLayout(activeTabNumber);
   window.addEventListener("resize", resizePlots);
   if ("ResizeObserver" in window) new ResizeObserver(resizePlots).observe(document.querySelector(".workspace-main"));
 
@@ -164,9 +190,54 @@
     });
     const manualPanel = document.getElementById("input-panel-manual");
     const uploadPanel = document.getElementById("input-panel-upload");
+    const pastePanel = document.getElementById("input-panel-paste");
     if (manualPanel) manualPanel.hidden = mode !== "manual";
     if (uploadPanel) uploadPanel.hidden = mode !== "upload";
+    if (pastePanel) pastePanel.hidden = mode !== "paste";
   }));
+
+  const pasteTextarea = document.getElementById("paste-table-input");
+  const pastePreviewStatus = document.getElementById("paste-preview-status");
+  const pasteForm = document.getElementById("paste-form");
+  function updatePastePreview() {
+    if (!pasteTextarea || !pastePreviewStatus) return;
+    const raw = pasteTextarea.value.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const lines = raw.split("\n").filter(l => l.trim().length > 0);
+    if (!lines.length) {
+      pastePreviewStatus.className = "paste-preview-status muted";
+      pastePreviewStatus.textContent = "尚未貼上內容；支援 Tab（Excel 直接貼上）與逗號分隔（CSV）。";
+      return;
+    }
+    const isTsv = lines[0].includes("\t");
+    const headers = (isTsv ? lines[0].split("\t") : lines[0].split(",")).map(s => s.trim()).filter(Boolean);
+    const dataCount = Math.max(0, lines.length - 1);
+    const fmt = isTsv ? "Excel / TSV（Tab 分隔）" : "CSV（逗號分隔）";
+    if (dataCount === 0) {
+      pastePreviewStatus.className = "paste-preview-status warn";
+      pastePreviewStatus.textContent = `偵測到 ${fmt} 標題列（${headers.length} 欄），但尚未包含數據列。`;
+      return;
+    }
+    pastePreviewStatus.className = "paste-preview-status ok";
+    pastePreviewStatus.textContent = `✓ 已偵測到 ${fmt}：${headers.length} 個欄位、${dataCount} 筆數據列，可點擊下方按鈕批次檢查並匯入。`;
+  }
+  if (pasteTextarea) {
+    pasteTextarea.addEventListener("input", updatePastePreview);
+    pasteTextarea.addEventListener("paste", () => window.setTimeout(updatePastePreview, 10));
+  }
+  if (pasteForm) {
+    pasteForm.addEventListener("submit", event => {
+      if (data.rows.length && !window.confirm("批次貼上匯入會覆蓋目前草稿資料並需要重新分析，確定要繼續嗎？")) {
+        event.preventDefault();
+        return;
+      }
+      submitting = true;
+      const button = pasteForm.querySelector('button[type="submit"]');
+      if (button) {
+        button.textContent = "檢查中…";
+        button.disabled = true;
+      }
+    });
+  }
 
   const manualRoleSelect = document.getElementById("manual-sample_role");
   const manualRoleHint = document.getElementById("manual-role-hint");
@@ -450,6 +521,7 @@
     }
   }));
   const plotContainer = document.getElementById("plot-container");
+  const plotLayoutToggle = document.getElementById("plot-layout-toggle");
   if (plotContainer) {
     const payload = data.payload || {};
     const figures = [];
@@ -461,20 +533,42 @@
     } else if (!window.Plotly) {
       plotContainer.textContent = "圖表暫時無法載入，仍可查看下方結果表。";
     } else {
+      const isMulti = figures.length >= 2;
+      if (plotLayoutToggle && isMulti) {
+        plotLayoutToggle.hidden = false;
+        plotLayoutToggle.addEventListener("click", () => {
+          const gridOn = plotContainer.classList.toggle("plots-grid-2");
+          plotLayoutToggle.setAttribute("aria-pressed", String(gridOn));
+          plotLayoutToggle.textContent = gridOn ? "單欄檢視" : "雙圖並排";
+          window.setTimeout(resizePlots, 40);
+        });
+      }
       figures.forEach((figure, index) => {
-        const title = figure && figure.title;
-        if (title || !(figure && figure.layout && figure.layout.title)) {
+        const card = document.createElement("div");
+        card.className = "plot-card";
+        const rawLayout = (figure && figure.layout) ? { ...figure.layout } : {};
+        const figTitle = figure && figure.title;
+        const layoutTitle = rawLayout.title;
+        const resolvedTitle = typeof figTitle === "string"
+          ? figTitle
+          : (figTitle && figTitle.text) || (typeof layoutTitle === "string" ? layoutTitle : (layoutTitle && layoutTitle.text)) || `圖表 ${index + 1}`;
+        if (isMulti || figTitle || !layoutTitle) {
           const heading = document.createElement("h4");
-          heading.textContent = typeof title === "string" ? title : (title && title.text) || `圖表 ${index + 1}`;
-          plotContainer.appendChild(heading);
+          heading.textContent = resolvedTitle;
+          card.appendChild(heading);
+          if (isMulti && rawLayout.title) {
+            delete rawLayout.title;
+            rawLayout.margin = { ...(rawLayout.margin || {}), t: Math.min((rawLayout.margin && rawLayout.margin.t) || 32, 34) };
+          }
         }
         const element = document.createElement("div");
         element.className = "plot-area";
         element.setAttribute("aria-label", `互動圖表 ${index + 1}`);
-        plotContainer.appendChild(element);
+        card.appendChild(element);
+        plotContainer.appendChild(card);
         Promise.resolve().then(() => {
           if (!figure || !Array.isArray(figure.traces) || !figure.traces.length) throw new Error("invalid figure");
-          return window.Plotly.newPlot(element, figure.traces, figure.layout || {}, {responsive: true, displaylogo: false});
+          return window.Plotly.newPlot(element, figure.traces, rawLayout, {responsive: true, displaylogo: false});
         }).then(() => {
           element.on("plotly_click", event => {
             const custom = event.points[0].customdata;

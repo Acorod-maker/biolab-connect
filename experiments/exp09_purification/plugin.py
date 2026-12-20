@@ -36,6 +36,7 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
             {"name": "sample_role", "label": "角色 (reference/unknown)", "required": "必填"},
             {"name": "value", "label": "活性濃度 (U/mL)", "required": "必填"},
             {"name": "known_conc", "label": "蛋白質濃度 (mg/mL)", "required": "必填"},
+            {"name": "volume_ml", "label": "體積 (mL)", "required": "總量與回收率必填"},
             {"name": "biological_repeat_id", "label": "純化批次 ID", "required": "必填"},
             {"name": "technical_repeat_id", "label": "技術重測 ID", "required": "必填"},
         ]
@@ -130,24 +131,30 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
 
         computed: list[dict[str, Any]] = []
         for r in rows:
-            vol = r.extra.get("volume_ml")
-            if vol is None or float(vol) <= 0:
+            raw_vol = r.extra.get("volume_ml")
+            vol_ml: float | None = None
+            try:
+                if raw_vol is not None and str(raw_vol).strip() != "":
+                    parsed_vol = float(raw_vol)
+                    if parsed_vol > 0:
+                        vol_ml = parsed_vol
+            except (TypeError, ValueError):
+                vol_ml = None
+
+            if vol_ml is None:
                 missing_fields.append("volume_ml")
                 flags.append(
                     QualityFlag(
                         code="MISSING_VOLUME",
                         severity="warning",
                         sample_id=r.sample_id,
-                        message=f"步驟 {r.sample_id} 未填寫體積 (mL)，暫以 1.0 mL 計算。",
+                        message=f"步驟 {r.sample_id} 缺少有效體積 (mL)：保留比活性計算，不以假設體積推算總蛋白、總活性與回收率。",
                     )
                 )
-                vol_ml = 1.0
-            else:
-                vol_ml = float(vol)
 
             act_conc = float(r.value)
-            prot_conc = float(r.known_conc) if r.known_conc is not None else 0.0
-            if prot_conc <= 0:
+            prot_conc = float(r.known_conc) if (r.known_conc is not None and float(r.known_conc) > 0) else None
+            if prot_conc is None:
                 missing_fields.append("protein_conc")
                 flags.append(
                     QualityFlag(
@@ -158,9 +165,10 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
                     )
                 )
 
-            total_prot = prot_conc * vol_ml
-            total_act = act_conc * vol_ml
-            spec_act = (total_act / total_prot) if total_prot > 1e-12 else 0.0
+            total_prot = (prot_conc * vol_ml) if (prot_conc is not None and vol_ml is not None) else None
+            total_act = (act_conc * vol_ml) if vol_ml is not None else None
+            # Specific activity (U/mg) = (U/mL) / (mg/mL), valid even when volume is missing
+            spec_act = (act_conc / prot_conc) if (prot_conc is not None and prot_conc > 1e-12) else None
 
             computed.append(
                 {
@@ -182,21 +190,43 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
         base_total_act = base_item["total_act"]
         base_spec_act = base_item["spec_act"]
 
-        avg_spec_act = sum(c["spec_act"] for c in computed) / len(computed)
+        # Compute pooling threshold from non-baseline fractions so Crude Extract does not dilute threshold
+        non_base_specs = [c["spec_act"] for c in computed if c is not base_item and c["spec_act"] is not None]
+        all_specs = [c["spec_act"] for c in computed if c["spec_act"] is not None]
+        pool_ref_vals = non_base_specs or all_specs
+        avg_spec_act = (sum(pool_ref_vals) / len(pool_ref_vals)) if pool_ref_vals else None
         highlight_high = "高比活性" in pooling_mode
 
         result_table: list[dict[str, Any]] = []
         steps_x: list[str] = []
-        fold_y: list[float] = []
-        yield_y: list[float] = []
+        fold_y: list[float | None] = []
+        yield_y: list[float | None] = []
         prev_spec_act: float | None = None
+        prev_total_act: float | None = None
 
         for idx, c in enumerate(computed):
             r: ObservationRow = c["row"]
-            yield_pct = round((c["total_act"] / base_total_act) * 100.0, 2) if base_total_act > 1e-12 else 0.0
-            pur_fold = round((c["spec_act"] / base_spec_act), 2) if base_spec_act > 1e-12 else 0.0
+            yield_pct: float | None = (
+                round((c["total_act"] / base_total_act) * 100.0, 2)
+                if (c["total_act"] is not None and base_total_act is not None and base_total_act > 1e-12)
+                else None
+            )
+            step_yield_pct: float | None = (
+                100.0
+                if idx == 0 and c["total_act"] is not None
+                else (
+                    round((c["total_act"] / prev_total_act) * 100.0, 2)
+                    if (c["total_act"] is not None and prev_total_act is not None and prev_total_act > 1e-12)
+                    else None
+                )
+            )
+            pur_fold: float | None = (
+                round(c["spec_act"] / base_spec_act, 2)
+                if (c["spec_act"] is not None and base_spec_act is not None and base_spec_act > 1e-12)
+                else None
+            )
 
-            if idx > 0 and yield_pct > 100.0:
+            if idx > 0 and yield_pct is not None and yield_pct > 100.0:
                 flags.append(
                     QualityFlag(
                         code="RECOVERY_OVER_100",
@@ -205,7 +235,7 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
                         message=f"步驟 {r.sample_id} 活性回收率達 {yield_pct:.1f}% (> 100%)：請檢查體積或稀釋倍數是否漏乘，或確認是否移除了粗萃液中的抑制物。",
                     )
                 )
-            if prev_spec_act is not None and c["spec_act"] < prev_spec_act * 0.95:
+            if prev_spec_act is not None and c["spec_act"] is not None and c["spec_act"] < prev_spec_act * 0.95:
                 flags.append(
                     QualityFlag(
                         code="SPECIFIC_ACTIVITY_DROP",
@@ -214,19 +244,30 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
                         message=f"步驟 {r.sample_id} 比活性（{c['spec_act']:.2f} U/mg）低於前一步驟，可能發生目標蛋白失活或雜蛋白共洗脫。",
                     )
                 )
-            prev_spec_act = c["spec_act"]
+            if c["spec_act"] is not None:
+                prev_spec_act = c["spec_act"]
+            if c["total_act"] is not None:
+                prev_total_act = c["total_act"]
 
             rec_tag = ""
             if highlight_high:
-                rec_tag = "推薦合併" if c["spec_act"] >= avg_spec_act else "比活性較低"
+                if c is base_item:
+                    rec_tag = "基準步驟"
+                elif c["spec_act"] is not None and avg_spec_act is not None:
+                    rec_tag = "推薦合併" if c["spec_act"] >= avg_spec_act else "比活性較低"
+                else:
+                    rec_tag = "待補蛋白濃度"
 
             row_dict: dict[str, Any] = {
                 "純化步驟／分餾": r.sample_id,
-                "體積 (mL)": round(c["volume_ml"], 2),
-                "總蛋白 (mg)": round(c["total_prot"], 2),
-                "總活性 (U)": round(c["total_act"], 2),
-                "比活性 (U/mg)": round(c["spec_act"], 2),
-                "回收率 (%)": yield_pct,
+                "體積 (mL)": round(c["volume_ml"], 2) if c["volume_ml"] is not None else None,
+                "蛋白濃度 (mg/mL)": round(c["prot_conc"], 3) if c["prot_conc"] is not None else None,
+                "活性濃度 (U/mL)": round(c["act_conc"], 2),
+                "總蛋白 (mg)": round(c["total_prot"], 2) if c["total_prot"] is not None else None,
+                "總活性 (U)": round(c["total_act"], 2) if c["total_act"] is not None else None,
+                "比活性 (U/mg)": round(c["spec_act"], 2) if c["spec_act"] is not None else None,
+                "單步回收率 (%)": step_yield_pct,
+                "累計回收率 (%)": yield_pct,
                 "純化倍數": pur_fold,
             }
             if highlight_high:
@@ -248,20 +289,24 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
                 "x": steps_x,
                 "y": yield_y,
                 "mode": "lines+markers",
-                "name": "活性回收率 (%)",
+                "name": "累積活性回收率 (%)",
                 "yaxis": "y2",
                 "marker": {"size": 10},
             },
         ]
 
         layout = {
-            "title": "蛋白質純化表：純化倍數 vs 活性回收率",
-            "xaxis": {"title": "純化步驟／分餾編號"},
-            "yaxis": {"title": "純化倍數 (Fold)"},
-            "yaxis2": {"title": "回收率 (%)", "overlaying": "y", "side": "right"},
+            "title": {"text": "蛋白質純化表：純化倍數 vs 累積活性回收率", "y": 0.96},
+            "xaxis": {"title": "純化步驟／分餾編號", "automargin": True},
+            "yaxis": {"title": "純化倍數 (Fold)", "automargin": True},
+            "yaxis2": {"title": "累積回收率 (%)", "overlaying": "y", "side": "right", "automargin": True},
+            "legend": {"orientation": "h", "x": 0.5, "xanchor": "center", "y": 1.03, "yanchor": "bottom"},
+            "margin": {"t": 84, "r": 78, "b": 56, "l": 64},
         }
 
         final_step = result_table[-1]
+        fold_txt = f"{final_step['純化倍數']}x" if final_step["純化倍數"] is not None else "待補濃度"
+        yield_txt = f"{final_step['累計回收率 (%)']}%" if final_step["累計回收率 (%)"] is not None else "缺體積未推算"
         return AnalysisSummary(
             run_id=metadata.run_id,
             exp_id=self.exp_id,
@@ -272,7 +317,7 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
             metrics={
                 "baseline_step": base_item["row"].sample_id,
                 "final_purification_fold": final_step["純化倍數"],
-                "final_yield_pct": final_step["回收率 (%)"],
+                "final_yield_pct": final_step["累計回收率 (%)"],
                 "final_specific_activity": final_step["比活性 (U/mg)"],
                 "step_count": len(result_table),
                 "display_spec": {
@@ -289,14 +334,20 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
             result_table=result_table,
             plotly_payload={"traces": traces, "layout": layout},
             three_sentences=ThreeSentences(
-                what_calculated=f"已完成 {len(result_table)} 個純化步驟的標準純化表，最終純化倍數為 {final_step['純化倍數']}x、總活性回收率 {final_step['回收率 (%)']}%。",
+                what_calculated=f"已完成 {len(result_table)} 個純化步驟的標準純化表，最終純化倍數為 {fold_txt}、累積總活性回收率 {yield_txt}。",
                 based_on_what=f"依據基準步驟「{base_item['row'].sample_id}」與各步驟體積、蛋白濃度及活性定義（{unit_def}）。",
-                what_cannot_claim="不同純化步驟若未採用完全相同的酵素活性測定條件與緩衝液，不可直接跨步驟比較比活性或宣稱純度達電泳單一帶。",
+                what_cannot_claim="不同純化步驟若未採用完全相同的酵素活性測定條件與緩衝液，不可直接跨步驟比較比活性或宣稱純度達電泳單一帶；缺體積步驟不可假設體積推算回收率。",
             ),
         )
 
     def get_diagnostic_rules(self) -> list[dict[str, Any]]:
         return [
+            {
+                "question_id": "PUR-Q4",
+                "phenomenon": "純化表基本趨勢已建立，建議核對各步驟層析緩衝液空白與 SDS-PAGE 純度佐證。",
+                "causes": ["高濃度咪唑（Imidazole）、界面活性劑或 Tris 干擾 Bradford／BCA 顯色", "含核酸或芳香族小分子干擾 A280"],
+                "prompt": "測蛋白濃度時的空白組是否使用「與樣本完全相同的層析緩衝液」？",
+            },
             {
                 "question_id": "PUR-Q1",
                 "phenomenon": "純化步驟的活性回收率超過 100%。",
@@ -314,12 +365,6 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
                 "phenomenon": "純化後比活性（U/mg）不升反降。",
                 "causes": ["目標蛋白失活但雜蛋白仍然存在", "選用的層析管柱 pH 或鹽濃度未能有效分離雜蛋白"],
                 "prompt": "是否有用 SDS-PAGE 確認該步驟的目標蛋白條帶比例確實有增加？",
-            },
-            {
-                "question_id": "PUR-Q4",
-                "phenomenon": "層析緩衝液中的成分干擾蛋白質濃度測定。",
-                "causes": ["高濃度咪唑（Imidazole）、界面活性劑或 Tris 干擾 Bradford／BCA 顯色", "含核酸或芳香族小分子干擾 A280"],
-                "prompt": "測蛋白濃度時的空白組是否使用「與樣本完全相同的層析緩衝液」？",
             },
             {
                 "question_id": "PUR-Q5",

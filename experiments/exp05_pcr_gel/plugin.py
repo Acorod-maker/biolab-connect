@@ -250,6 +250,38 @@ class Exp05PcrGelPlugin(BaseExperimentPlugin):
                     )
                 )
                 note = "陽性對照失敗 (無條帶)"
+            elif r.sample_role == "positive_ctrl" and has_band:
+                est_bp = estimate_bp(r.value)
+                if est_bp is None:
+                    flags.append(
+                        QualityFlag(
+                            code="OUT_OF_LADDER_RANGE",
+                            severity="warning",
+                            sample_id=r.sample_id,
+                            message=f"陽性對照 {r.sample_id} 遷移距離 {r.value} {dist_unit} 超出 Ladder 範圍 [{min_d}, {max_d}]，無法核對預期大小。",
+                        )
+                    )
+                    note = "陽性對照超出 Ladder 範圍"
+                else:
+                    plot_x.append(float(r.value))
+                    plot_y.append(round(math.log10(est_bp), 4))
+                    plot_text.append(f"{r.sample_id} ({est_bp:.0f} bp)")
+                    if expected_bp > 0:
+                        diff_pct = abs(est_bp - expected_bp) / expected_bp * 100.0
+                        if diff_pct > tol_pct:
+                            flags.append(
+                                QualityFlag(
+                                    code="POS_CTRL_SIZE_MISMATCH",
+                                    severity="warning",
+                                    sample_id=r.sample_id,
+                                    message=f"陽性對照 {r.sample_id} 估算大小 {est_bp:.0f} bp 偏離預期 {expected_bp:.0f} bp（誤差 {diff_pct:.1f}% > ±{tol_pct:g}%），請核對引子與 Ladder。",
+                                )
+                            )
+                            note = f"陽性對照偏離預期 ({diff_pct:.1f}%)"
+                        else:
+                            note = "陽性對照符合預期大小"
+                    else:
+                        note = "陽性對照已估算大小"
             elif r.sample_role == "negative_ctrl":
                 if has_band:
                     est_bp = estimate_bp(r.value)
@@ -292,15 +324,33 @@ class Exp05PcrGelPlugin(BaseExperimentPlugin):
                         note = "疑似 Primer-Dimer"
                     elif expected_bp > 0:
                         diff_pct = abs(est_bp - expected_bp) / expected_bp * 100.0
-                        note = "符合預期大小" if diff_pct <= tol_pct else f"偏離預期 ({diff_pct:.1f}%)"
+                        if diff_pct <= tol_pct:
+                            note = "符合預期大小"
+                        else:
+                            flags.append(
+                                QualityFlag(
+                                    code="SIZE_MISMATCH_EXPECTED",
+                                    severity="info",
+                                    sample_id=r.sample_id,
+                                    message=f"樣本 {r.sample_id} 估算大小 {est_bp:.0f} bp 偏離預期 {expected_bp:.0f} bp（誤差 {diff_pct:.1f}% > ±{tol_pct:g}%），請確認是否為突變、剪接變異或非特異擴增。",
+                                )
+                            )
+                            note = f"偏離預期 ({diff_pct:.1f}%)"
                     else:
                         note = "已估算大小"
 
+            role_label_map = {
+                "marker": "分子量標準",
+                "unknown": "未知樣本",
+                "positive_ctrl": "陽性對照",
+                "negative_ctrl": "陰性對照 (NTC)",
+                "reference": "參考組",
+            }
             result_table.append(
                 {
                     "lane_id": r.lane_id or "-",
                     "sample_id": r.sample_id,
-                    "role": r.sample_role,
+                    "role": role_label_map.get(r.sample_role, r.sample_role),
                     "migration_distance": r.value,
                     "unit": dist_unit,
                     "estimated_bp": est_bp,

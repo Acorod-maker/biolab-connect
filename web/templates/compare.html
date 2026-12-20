@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}跨組四態可比較性檢查｜BioLab Connect{% endblock %}
+{% block body %}
+<div class="workbench no-right">
+  <aside class="sidebar">
+    <a href="{{ url_for('home.index') }}">← 返回首頁目錄</a>
+    <a href="{{ url_for('compare.compare_view') }}" class="active" aria-current="page">跨組可比較性檢查</a>
+    <a href="{{ url_for('prep.prep_view') }}">稀釋與 PCR 配液工具</a>
+    <a href="{{ url_for('practice.practice_view') }}">案例練習庫</a>
+  </aside>
+
+  <main id="main-content" class="main-area">
+    <div class="eyebrow"><span class="eyebrow-dot"></span>比較前查條件（四態引擎）</div>
+    <h1 style="font-size:1.55rem; margin:4px 0 6px;">跨組四態可比較性檢查</h1>
+    <p class="muted" style="margin:0 0 18px;">
+      在合併曲線或跨組比較數據前，先核對實驗方法與關鍵條件。系統將嚴格判定為
+      <strong>可直接比較</strong>、<strong>需分層比較</strong>、<strong>資訊不足</strong> 或 <strong>不適合比較（強制阻擋）</strong>。
+    </p>
+
+    {% if presets %}
+    <section class="compare-presets" aria-label="教學示範一鍵比較">
+      <span class="compare-presets-label">一鍵教學示範：</span>
+      <div class="compare-presets-row">
+        {% for p in presets %}
+          <a
+            class="preset-chip {% if run_a_id == p.run_a and run_b_id == p.run_b %}active{% endif %}"
+            href="{{ url_for('compare.compare_view', run_a=p.run_a, run_b=p.run_b, deidentify='yes' if deidentify else 'no') }}"
+            title="{{ p.desc }}"
+          >{{ p.label }}</a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('compare.compare_view') }}" class="card compare-form">
+      <div class="compare-select-grid">
+        <div class="field">
+          <label for="compare-run-a">版本 A（基準組）</label>
+          <select id="compare-run-a" name="run_a" required>
+            <option value="">— 請選擇已儲存的實驗版本 —</option>
+            {% for r in recent_runs %}
+              <option value="{{ r.run_id }}" {% if run_a_id == r.run_id %}selected{% endif %}>
+                [{{ exp_titles.get(r.exp_id, r.exp_id) }}] {{ r.run_id }}｜{{ r.group_id }}｜{{ r.method_version or '未填方法' }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="compare-vs" aria-hidden="true">VS</div>
+
+        <div class="field">
+          <label for="compare-run-b">版本 B（對照組）</label>
+          <select id="compare-run-b" name="run_b" required>
+            <option value="">— 請選擇已儲存的實驗版本 —</option>
+            {% for r in recent_runs %}
+              <option value="{{ r.run_id }}" {% if run_b_id == r.run_id %}selected{% endif %}>
+                [{{ exp_titles.get(r.exp_id, r.exp_id) }}] {{ r.run_id }}｜{{ r.group_id }}｜{{ r.method_version or '未填方法' }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="compare-form-footer">
+        <label class="checkbox-label">
+          <input type="checkbox" name="deidentify" value="yes" {% if deidentify %}checked{% endif %}>
+          去識別化模式（隱藏組別名稱與 Run ID，供課堂跨組討論與投影使用）
+        </label>
+        <button type="submit" class="btn">執行四態可比較性檢查 →</button>
+      </div>
+    </form>
+
+    {% if error_message %}
+      <div class="notice notice-error" role="alert">{{ error_message }}</div>
+    {% endif %}
+
+    {% if comparison %}
+      {% set sm = comparison.state_meta %}
+      <section class="compare-verdict compare-verdict-{{ sm.tone }}" aria-live="polite">
+        <div class="compare-verdict-head">
+          <span class="compare-state-pill compare-pill-{{ sm.tone }}">{{ comparison.state_label }}</span>
+          <span class="compare-merge-pill {{ 'merge-ok' if comparison.allow_merge_fit else 'merge-block' }}">
+            {{ sm.merge_label }}
+          </span>
+          {% if comparison.is_deidentified %}
+            <span class="badge-neutral">已去識別化</span>
+          {% endif %}
+        </div>
+        <h2>{{ sm.headline }}</h2>
+        <p class="compare-reason">{{ comparison.reason_summary }}</p>
+        <div class="compare-rec">
+          <strong>科學建議：</strong>{{ comparison.recommendation }}
+        </div>
+      </section>
+
+      <div class="compare-profile-grid">
+        <div class="card compare-profile-card">
+          <div class="eyebrow">版本 A 摘要</div>
+          <h3>{{ comparison.run_a_profile.alias }}</h3>
+          <dl class="compare-meta-dl">
+            <dt>實驗項目</dt><dd>{{ exp_titles.get(comparison.run_a_profile.exp_id, comparison.run_a_profile.exp_id) }}</dd>
+            <dt>方法版本</dt><dd><strong>{{ comparison.run_a_profile.method_version }}</strong></dd>
+            <dt>資料性質</dt><dd>{{ '教學合成示範' if comparison.run_a_profile.is_synthetic_demo else '實測資料' }}</dd>
+          </dl>
+          {% if not comparison.is_deidentified and meta_a %}
+            <a class="text-link" href="{{ url_for('workspace.run_view', exp_id=meta_a.exp_id, run_id=meta_a.run_id) }}">開啟此版本工作區 →</a>
+          {% endif %}
+        </div>
+
+        <div class="card compare-profile-card">
+          <div class="eyebrow">版本 B 摘要</div>
+          <h3>{{ comparison.run_b_profile.alias }}</h3>
+          <dl class="compare-meta-dl">
+            <dt>實驗項目</dt><dd>{{ exp_titles.get(comparison.run_b_profile.exp_id, comparison.run_b_profile.exp_id) }}</dd>
+            <dt>方法版本</dt><dd><strong>{{ comparison.run_b_profile.method_version }}</strong></dd>
+            <dt>資料性質</dt><dd>{{ '教學合成示範' if comparison.run_b_profile.is_synthetic_demo else '實測資料' }}</dd>
+          </dl>
+          {% if not comparison.is_deidentified and meta_b %}
+            <a class="text-link" href="{{ url_for('workspace.run_view', exp_id=meta_b.exp_id, run_id=meta_b.run_id) }}">開啟此版本工作區 →</a>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if comparison.diff_fields %}
+      <section class="compare-section">
+        <h3>關鍵差異與阻擋項目（{{ comparison.diff_fields|length }} 項）</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>條件欄位</th>
+                <th>嚴重度</th>
+                <th>{{ comparison.run_a_profile.alias }}</th>
+                <th>{{ comparison.run_b_profile.alias }}</th>
+                <th>判定說明</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for d in comparison.diff_fields %}
+                <tr>
+                  <td><strong>{{ d.label }}</strong> <code class="muted">{{ d.field }}</code></td>
+                  <td>
+                    {% if d.severity == 'blocker' %}
+                      <span class="compare-sev sev-blocker">強制阻擋</span>
+                    {% elif d.severity == 'missing' %}
+                      <span class="compare-sev sev-missing">缺少欄位</span>
+                    {% else %}
+                      <span class="compare-sev sev-stratify">需分層</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ d.run_a }}</td>
+                  <td>{{ d.run_b }}</td>
+                  <td>{{ d.reason }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if condition_rows %}
+      <section class="compare-section">
+        <h3>完整條件對照表</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>條件欄位</th>
+                <th>{{ comparison.run_a_profile.alias }}</th>
+                <th>{{ comparison.run_b_profile.alias }}</th>
+                <th>核對狀態</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in condition_rows %}
+                <tr class="{% if row.severity != 'match' %}compare-row-diff{% endif %}">
+                  <td>{{ row.label }} <code class="muted">{{ row.field }}</code></td>
+                  <td>{{ row.val_a }}</td>
+                  <td>{{ row.val_b }}</td>
+                  <td>
+                    {% if row.severity == 'match' %}
+                      <span class="compare-sev sev-ok">一致</span>
+                    {% elif row.severity == 'other_diff' %}
+                      <span class="compare-sev sev-note">不同（非主要阻擋項）</span>
+                    {% elif row.severity == 'blocker' %}
+                      <span class="compare-sev sev-blocker">強制阻擋</span>
+                    {% elif row.severity == 'missing' %}
+                      <span class="compare-sev sev-missing">缺失</span>
+                    {% else %}
+                      <span class="compare-sev sev-stratify">需分層</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {% endif %}
+    {% else %}
+      <section class="compare-legend-grid" aria-label="四態判定規則說明">
+        <div class="compare-legend-card tone-ok">
+          <span class="compare-state-pill compare-pill-ok">可直接比較</span>
+          <p>實驗類型、方法版本、必須一致條件與分層條件完全相符，允許並排疊圖與合併擬合。</p>
+        </div>
+        <div class="compare-legend-card tone-warn">
+          <span class="compare-state-pill compare-pill-warn">需分層比較</span>
+          <p>同分析方法但標準品、波長、試劑批次或儀器不同；可並列觀察趨勢，但禁止合併成同一條曲線。</p>
+        </div>
+        <div class="compare-legend-card tone-info">
+          <span class="compare-state-pill compare-pill-info">資訊不足</span>
+          <p>缺少波長、標準品或凝膠編號等必要條件，請先補填後再做跨組比較。</p>
+        </div>
+        <div class="compare-legend-card tone-danger">
+          <span class="compare-state-pill compare-pill-danger">不適合比較</span>
+          <p>跨實驗、跨方法（如 Bradford vs BCA）或跨凝膠直接比較距離，系統強制阻擋合併擬合。</p>
+        </div>
+      </section>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}

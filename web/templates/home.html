@@ -24,32 +24,46 @@
   <section id="experiments" class="catalog-section">
     <div class="section-heading">
       <div><p class="eyebrow">實驗目錄</p><h2>選擇實驗</h2><p>九個生化實驗，統一操作流程。</p></div>
+      <div class="catalog-toolbar" role="search" aria-label="篩選實驗">
+        <input id="catalog-search" type="search" placeholder="搜尋實驗名稱或關鍵字…" aria-label="搜尋實驗名稱或關鍵字">
+        <div class="catalog-pills" role="group" aria-label="分類篩選">
+          <button type="button" class="filter-pill active" data-cat="all">全部</button>
+          {% for category in grouped_cards.keys() %}
+          <button type="button" class="filter-pill" data-cat="{{ category }}">{{ category }}</button>
+          {% endfor %}
+        </div>
+      </div>
     </div>
     {% for category, cards in grouped_cards.items() %}
-    <div class="category-heading"><h3>{{ category }}</h3><span>{{ "%02d"|format(cards|length) }} 個實驗</span></div>
-    <div class="experiment-list">
-      {% for c in cards %}
-      <article class="experiment-entry">
-        <div class="experiment-number">{{ "%02d"|format(c.card_number) }}</div>
-        <div class="experiment-main">
-          <div class="entry-title"><h4>{{ c.title }}</h4>
-            {% if not c.is_implemented %}<span class="badge-plan">籌備中</span>{% endif %}
+    <div class="catalog-group" data-category="{{ category }}">
+      <div class="category-heading"><h3>{{ category }}</h3><span>{{ "%02d"|format(cards|length) }} 個實驗</span></div>
+      <div class="experiment-list">
+        {% for c in cards %}
+        <article class="experiment-entry" data-category="{{ category }}" data-search="{{ (c.title ~ ' ' ~ c.one_line_principle ~ ' ' ~ c.core_question ~ ' ' ~ category)|lower }}">
+          <div class="entry-card-head">
+            <div class="experiment-number">{{ "%02d"|format(c.card_number) }}</div>
+            <div class="entry-title"><h4>{{ c.title }}</h4>
+              {% if not c.is_implemented %}<span class="badge-plan">籌備中</span>{% endif %}
+            </div>
           </div>
-          <p class="entry-principle">{{ c.one_line_principle }}</p>
-          <details class="inline-fold">
-            <summary>展開實驗細節（核心問題、輸入與輸出）</summary>
-            <p class="entry-question"><strong>核心問題</strong> {{ c.core_question }}</p>
-            <div class="entry-io"><span><b>輸入</b> {{ c.input_summary }}</span><span><b>輸出</b> {{ c.output_summary }}</span></div>
-          </details>
-        </div>
-        <div class="entry-action">
-          <a class="btn btn-outline btn-small" href="{{ url_for('workspace.experiment_view', exp_id=c.exp_id) }}">{{ '進入實驗' if c.is_implemented else '查看說明' }} <span aria-hidden="true">→</span></a>
-          {% if c.is_implemented %}<form method="post" action="{{ url_for('workspace.start_demo', exp_id=c.exp_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="link-button" type="submit">載入示範資料</button></form>{% endif %}
-        </div>
-      </article>
-      {% endfor %}
+          <div class="experiment-main">
+            <p class="entry-principle">{{ c.one_line_principle }}</p>
+            <details class="inline-fold">
+              <summary>展開實驗細節（核心問題、輸入與輸出）</summary>
+              <p class="entry-question"><strong>核心問題</strong> {{ c.core_question }}</p>
+              <div class="entry-io"><span><b>輸入</b> {{ c.input_summary }}</span><span><b>輸出</b> {{ c.output_summary }}</span></div>
+            </details>
+          </div>
+          <div class="entry-action">
+            <a class="btn btn-outline btn-small" href="{{ url_for('workspace.experiment_view', exp_id=c.exp_id) }}">{{ '進入實驗' if c.is_implemented else '查看說明' }} <span aria-hidden="true">→</span></a>
+            {% if c.is_implemented %}<form method="post" action="{{ url_for('workspace.start_demo', exp_id=c.exp_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="link-button" type="submit">載入示範資料</button></form>{% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
     </div>
     {% endfor %}
+    <p id="catalog-empty" class="empty-state compact-empty" hidden>找不到符合條件的實驗，請清除搜尋文字或切換分類。</p>
   </section>
 
   <section id="recent" class="recent-section">
@@ -70,4 +84,42 @@
   </section>
   <footer class="home-footer"><strong>BioLab Connect</strong><span>比較前查條件 ・ 解釋前查證據 ・ 修改後查結果</span></footer>
 </main>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    const searchInput = document.getElementById("catalog-search");
+    const pills = Array.from(document.querySelectorAll(".filter-pill"));
+    const groups = Array.from(document.querySelectorAll(".catalog-group"));
+    const emptyEl = document.getElementById("catalog-empty");
+    let activeCat = "all";
+
+    function applyFilter() {
+      const q = (searchInput ? searchInput.value : "").trim().toLowerCase();
+      let totalVisible = 0;
+      groups.forEach(function (grp) {
+        const cat = grp.dataset.category;
+        const catMatch = activeCat === "all" || activeCat === cat;
+        let grpVisible = 0;
+        grp.querySelectorAll(".experiment-entry").forEach(function (card) {
+          const textMatch = !q || (card.dataset.search || "").includes(q);
+          const show = catMatch && textMatch;
+          card.hidden = !show;
+          if (show) { grpVisible++; totalVisible++; }
+        });
+        grp.hidden = grpVisible === 0;
+      });
+      if (emptyEl) emptyEl.hidden = totalVisible > 0;
+    }
+
+    pills.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        activeCat = btn.dataset.cat || "all";
+        pills.forEach(function (p) { p.classList.toggle("active", p === btn); });
+        applyFilter();
+      });
+    });
+    if (searchInput) searchInput.addEventListener("input", applyFilter);
+  })();
+</script>
 {% endblock %}
