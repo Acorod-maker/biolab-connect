@@ -215,7 +215,7 @@ class Exp07QpcrPlugin(BaseExperimentPlugin):
                 )
 
             delta_cq = targ_mean - ref_mean
-            is_cal = cal_group.lower() in grp_name.lower()
+            is_cal = grp_name.strip().lower() == cal_group.strip().lower()
             if is_cal:
                 cal_delta_cqs.append(delta_cq)
                 cal_target_cqs.append(targ_mean)

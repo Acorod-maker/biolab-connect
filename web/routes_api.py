@@ -160,3 +160,81 @@ def pcr_prep_api():
     except (TypeError, ValueError) as exc:
         return jsonify({"error": str(exc)}), 400
     return jsonify(plan.to_dict())
+
+
+def _resolve_summary_and_meta(
+    plugin: Any,
+    run_id: str | None,
+    draft_id: str | None = None,
+) -> tuple[AnalysisSummary, RunMetadata | None]:
+    """同時取得目前版本之 AnalysisSummary 與 RunMetadata（供 Biomni 介面進行去識別化封裝）。"""
+    if draft_id:
+        try:
+            from web.routes_workspace import read_draft_summary_for_api
+
+            draft_summary = read_draft_summary_for_api(plugin.exp_id, draft_id)
+            if draft_summary is not None:
+                return draft_summary, None
+        except Exception:
+            pass
+
+    if run_id:
+        try:
+            from web.db import get_run
+
+            stored = get_run(run_id)
+            if stored is not None and stored.metadata.exp_id == plugin.exp_id:
+                summary = stored.summary if stored.summary is not None else plugin.analyze(stored.observations, stored.metadata)
+                return summary, stored.metadata
+        except Exception:
+            pass
+
+    demo_meta, demo_rows = plugin.load_demo_dataset()
+    return plugin.analyze(demo_rows, demo_meta), demo_meta
+
+
+@bp_api.get("/biomni/status")
+def biomni_status_api():
+    """檢查外部 Biomni Agent 橋接設定狀態（支援 ?ping=1 測試遠端 /health，絕不洩漏金鑰）。"""
+    from core.ai_assistant.biomni_client import check_biomni_health
+
+    ping = request.args.get("ping", "").strip().lower() in ("1", "true", "yes")
+    return jsonify(check_biomni_health(ping=ping))
+
+
+@bp_api.post("/biomni/query")
+def biomni_query_api():
+    """
+    唯讀 Biomni Agent 查詢接口：
+    將當前實驗摘要自動去識別化並通過防竄改前濾器後，轉送至 Colab/外部 Biomni 橋接服務。
+    """
+    from core.ai_assistant.biomni_client import query_biomni_agent
+
+    payload = request.get_json(silent=True) or {}
+    exp_id = str(payload.get("exp_id", "exp01_bradford"))
+    run_id = payload.get("run_id")
+    draft_id = payload.get("draft_id")
+    question = str(payload.get("question") or payload.get("user_message") or "")
+
+    plugin = get_experiment(exp_id)
+    if plugin is None:
+        return jsonify({"error": f"未知實驗 ID: {exp_id}"}), 404
+
+    clean_draft_id = str(draft_id).strip() if draft_id else None
+    summary, metadata = _resolve_summary_and_meta(
+        plugin,
+        str(run_id) if run_id else None,
+        draft_id=clean_draft_id,
+    )
+    result = query_biomni_agent(
+        summary=summary,
+        user_question=question,
+        metadata=metadata,
+        deidentify=True,
+    )
+    status_code = 200
+    if result.status == "blocked":
+        status_code = 400
+    elif result.status == "unconfigured":
+        status_code = 503
+    return jsonify(result.to_dict()), status_code

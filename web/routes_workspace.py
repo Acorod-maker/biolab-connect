@@ -70,6 +70,16 @@ FIELD_LABELS_ZH: dict[str, str] = {
     "gene_name": "基因名稱",
     "group_name": "分組名稱",
     "volume_ml": "體積 (mL)",
+    "path_length_mode": "量測光徑模式",
+    "time_unit": "輸入時間單位",
+    "od_linear_upper_limit": "OD 線性上限",
+    "fit_mode": "對數期擬合模式",
+    "fit_t_start": "手動擬合起點",
+    "fit_t_end": "手動擬合終點",
+    "pooling_threshold": "分餾合併門檻",
+    "target_enzyme": "目標酵素名稱",
+    "activity_unit": "酵素活性單位",
+    "protein_assay_method": "蛋白定量方法",
 }
 
 ROLE_LABELS_ZH: dict[str, str] = {
@@ -186,6 +196,8 @@ FLAG_LABELS_ZH: dict[str, str] = {
     "INSUFFICIENT_STANDARDS": "標準品點數不足",
     "NTC_CONTAMINATION": "無模板對照疑似污染",
     "POS_CTRL_FAILED": "陽性對照失敗（未見條帶）",
+    "POS_CTRL_SIZE_MISMATCH": "陽性對照片段大小偏離預期",
+    "SIZE_MISMATCH_EXPECTED": "樣本片段大小偏離預期",
     "PRIMER_DIMER": "疑似引子二聚體",
     "PRIMER_DIMER_SUSPECTED": "疑似引子二聚體（< 120 bp）",
     "MULTIPLE_BANDS_DETECTED": "同泳道出現多條條帶",
@@ -203,6 +215,12 @@ FLAG_LABELS_ZH: dict[str, str] = {
     "AUTO_REFERENCE_FALLBACK": "已自動選用基準組計算倍數",
     "CQ_ZERO_FORBIDDEN": "未檢出不可填 0",
     "HIGH_OD_UNCORRECTED": "高濁度未核對稀釋倍數",
+    "HIGH_OD_UNDILUTED": "高濁度未稀釋（已排除於自動對數期擬合）",
+    "PATH_LENGTH_PLATE_NOTE": "96 孔盤光徑線性上限提醒",
+    "MEDIUM_CONTAMINATION_SUSPECTED": "空白培養基疑似污染",
+    "NON_POSITIVE_OD": "扣空白後 OD 非正值",
+    "INSUFFICIENT_TIMEPOINTS": "有效時間點不足",
+    "MANUAL_WINDOW_TOO_SMALL": "手動擬合區間點數不足",
     "RECOVERY_OVER_100": "回收率超過 100%",
     "SPECIFIC_ACTIVITY_DROP": "純化後比活性下降",
     "MISSING_VOLUME": "缺少步驟體積",
@@ -526,6 +544,7 @@ def _render(plugin, run, *, draft_id=None, data=None, issues=(), tab=1, initial=
         exp_field_labels["known_conc"] = "Ladder 已知大小 (bp)"
         exp_field_labels["value"] = "遷移距離（無條帶填 0）"
         exp_field_labels["ladder_markers"] = "同膠 DNA Ladder 條帶"
+    status_strip = _build_run_status_strip(plugin, run, exp_field_labels)
     return render_template(
         "workspace.html", plugin=plugin, all_plugins=list_all_experiments(), meta=run.metadata,
         rows=run.observations, rows_data=[row.to_dict() for row in run.observations],
@@ -533,6 +552,7 @@ def _render(plugin, run, *, draft_id=None, data=None, issues=(), tab=1, initial=
         analysis_display=analysis_presentation(plugin.exp_id, run.summary),
         saved_source=saved_source_label(run.metadata, run.source_file is not None),
         display=display_context(run.summary),
+        status_strip=status_strip,
         assistant=assistant, ai_safe=True,
         ai_history=ai_history, quality_issue_count=quality_issue_count,
         field_labels=exp_field_labels, flag_labels=FLAG_LABELS_ZH,
@@ -544,6 +564,62 @@ def _render(plugin, run, *, draft_id=None, data=None, issues=(), tab=1, initial=
         issues=issues or (data.get("issues", []) if data else []), selected_tab=tab, comparison=comparison,
         is_saved=draft_id is None and not initial, initial=initial, source_file=run.source_file,
     )
+
+
+def _build_run_status_strip(plugin, run: StoredRun, field_labels: dict[str, str]) -> dict[str, Any]:
+    """組合工作區頂部科學狀態條：方法版本、核心已確認條件、生物重複數 n 與 QC 紅綠燈。"""
+    conds = run.metadata.conditions or {}
+    highlights: list[dict[str, str]] = []
+    seen_keys: set[str] = set()
+    for spec in plugin.get_condition_fields():
+        key = spec.get("name", "")
+        if not key or key in seen_keys:
+            continue
+        val = conds.get(key)
+        if val is None or str(val).strip() == "":
+            continue
+        seen_keys.add(key)
+        label = spec.get("label") or field_labels.get(key, key)
+        # 精簡過長標籤（例如括號說明），保留科學關鍵詞
+        short_label = label.split("（", 1)[0].split("(", 1)[0].strip()
+        val_text = str(val).strip()
+        if len(val_text) > 22:
+            val_text = val_text[:20] + "…"
+        highlights.append({"label": short_label, "value": val_text})
+        if len(highlights) >= 3:
+            break
+
+    # 計算獨立生物重複數 n（優先計算未知樣本，若無則計算非空白/Ladder 樣本）
+    target_rows = [r for r in run.observations if r.sample_role == "unknown"]
+    if not target_rows:
+        target_rows = [r for r in run.observations if r.sample_role not in {"blank", "marker", "negative_ctrl"}]
+    bio_ids = {r.biological_repeat_id.strip() for r in target_rows if (r.biological_repeat_id or "").strip()}
+    bio_n = len(bio_ids)
+
+    if run.summary is None:
+        qc = {"tone": "pending", "label": "尚未分析"}
+    else:
+        flags = run.summary.quality_flags or []
+        missing = run.summary.missing_fields or []
+        blockers = sum(1 for f in flags if f.severity == "blocker")
+        warnings = sum(1 for f in flags if f.severity == "warning")
+        infos = sum(1 for f in flags if f.severity == "info")
+        if blockers > 0 or run.summary.status == "error":
+            qc = {"tone": "blocker", "label": f"QC 阻擋 {blockers} 項" if blockers else "QC 分析失敗"}
+        elif warnings > 0 or missing:
+            count = warnings + len(missing)
+            qc = {"tone": "warn", "label": f"QC 提醒 {count} 項"}
+        elif infos > 0:
+            qc = {"tone": "info", "label": f"QC 通過（附註 {infos}）"}
+        else:
+            qc = {"tone": "ok", "label": "QC 通過"}
+
+    return {
+        "method": run.metadata.method_version or "",
+        "highlights": highlights,
+        "bio_n": bio_n,
+        "qc": qc,
+    }
 
 
 def _form_metadata(plugin, run):
@@ -682,23 +758,49 @@ def template_xlsx(exp_id):
     )
 
 
+def _extract_upload_or_pasted_csv() -> tuple[bytes, str, bool] | tuple[None, None, bool]:
+    """支援檔案上傳（.csv/.xlsx）或直接從 Excel/試算表複製貼上（TSV/CSV）。"""
+    pasted = request.form.get("pasted_table", "")
+    if pasted and pasted.strip():
+        lines = [line for line in pasted.replace("\r\n", "\n").replace("\r", "\n").split("\n") if line.strip()]
+        if not lines:
+            return None, None, True
+        first_line = lines[0]
+        if "\t" in first_line:
+            out = io.StringIO(newline="")
+            writer = csv.writer(out)
+            for row in csv.reader(lines, delimiter="\t"):
+                writer.writerow([cell.strip() for cell in row])
+            content = out.getvalue().encode("utf-8")
+        else:
+            content = ("\n".join(lines) + "\n").encode("utf-8")
+        if len(content) > MAX_FILE_BYTES:
+            return content[: MAX_FILE_BYTES + 1], "pasted_table.csv", True
+        return content, "pasted_table.csv", True
+
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        return None, None, False
+    content = upload.stream.read(MAX_FILE_BYTES + 1)
+    return content, upload.filename, False
+
+
 @bp_workspace.post("/experiment/<exp_id>/import")
 def direct_import(exp_id):
-    """免先手動建立空白草稿，使用者直接上傳檔案時自動建立草稿並匯入。"""
+    """免先手動建立空白草稿，使用者直接上傳檔案或貼上試算表時自動建立草稿並匯入。"""
     _check_csrf()
     plugin = _plugin(exp_id)
-    upload = request.files.get("file")
+    content, filename, is_pasted = _extract_upload_or_pasted_csv()
     empty_run = StoredRun(RunMetadata("", exp_id, "", "", ""), [], None)
-    if upload is None or not upload.filename:
-        flash("請先選擇 CSV 或 Excel 檔案。", "error")
+    if content is None or not filename:
+        flash("請先貼上試算表內容，或選擇 CSV／Excel 檔案。" if is_pasted else "請先選擇 CSV 或 Excel 檔案。", "error")
         return _render(plugin, empty_run, tab=2, initial=True)
-    content = upload.stream.read(MAX_FILE_BYTES + 1)
     group = request.form.get("group_id", "").strip() or None
-    headers = _extract_raw_headers(content, upload.filename)
+    headers = _extract_raw_headers(content, filename)
     mapping = infer_column_mapping(headers, _parse_user_column_mapping())
     result = import_observations(
         io.BytesIO(content),
-        filename=upload.filename,
+        filename=filename,
         group_id=group,
         column_mapping=mapping or None,
         template_columns=plugin.get_template_columns(),
@@ -710,10 +812,11 @@ def direct_import(exp_id):
     run_id = "DRAFT-" + draft_id
     rows = [replace(row, run_id=run_id) for row in result.rows]
     meta = RunMetadata(run_id, exp_id, "", rows[0].group_id, "", is_synthetic_demo=request.form.get("synthetic") == "yes")
-    updated = _serialize(StoredRun(meta, rows, None, SourceFile(Path(upload.filename).name, content)))
+    updated = _serialize(StoredRun(meta, rows, None, SourceFile(Path(filename).name, content)))
     updated["issues"] = [issue.__dict__ for issue in result.issues]
     _write_draft(draft_id, updated)
-    flash(f"匯入完成，已讀取 {len(rows)} 筆資料！請至「03 條件與紀錄」確認實驗條件後執行分析。", "success")
+    source_desc = "貼上批次匯入" if is_pasted else "匯入"
+    flash(f"{source_desc}完成，已讀取 {len(rows)} 筆資料！請至「03 條件與紀錄」確認實驗條件後執行分析。", "success")
     return redirect(url_for("workspace.draft_view", exp_id=exp_id, draft_id=draft_id, tab=2))
 
 
@@ -886,15 +989,14 @@ def import_file(exp_id, draft_id):
         run = _deserialize(data)
         if request.form.get("revision") != data["revision"]:
             abort(409, description="草稿已在其他頁面變更；請重新載入後再試。")
-        upload = request.files.get("file")
-        if upload is None or not upload.filename:
-            flash("請選擇 CSV 或 Excel 檔案。", "error")
+        content, filename, is_pasted = _extract_upload_or_pasted_csv()
+        if content is None or not filename:
+            flash("請先貼上試算表內容，或選擇 CSV／Excel 檔案。" if is_pasted else "請選擇 CSV 或 Excel 檔案。", "error")
             return _render(plugin, run, draft_id=draft_id, data=data, tab=2)
-        content = upload.stream.read(MAX_FILE_BYTES + 1)
         group = request.form.get("group_id", "").strip() or None
-        headers = _extract_raw_headers(content, upload.filename)
+        headers = _extract_raw_headers(content, filename)
         mapping = infer_column_mapping(headers, _parse_user_column_mapping())
-        result = import_observations(io.BytesIO(content), filename=upload.filename, group_id=group,
+        result = import_observations(io.BytesIO(content), filename=filename, group_id=group,
                                      column_mapping=mapping or None,
                                      template_columns=plugin.get_template_columns(), restore_report_csv=True)
         if not result.ok:
@@ -923,10 +1025,11 @@ def import_file(exp_id, draft_id):
         else:
             meta = RunMetadata(run.metadata.run_id, exp_id, "", rows[0].group_id, "",
                                is_synthetic_demo=request.form.get("synthetic") == "yes")
-        updated = _serialize(StoredRun(meta, rows, None, SourceFile(Path(upload.filename).name, content)))
+        updated = _serialize(StoredRun(meta, rows, None, SourceFile(Path(filename).name, content)))
         updated["issues"] = [issue.__dict__ for issue in result.issues]
         _write_draft(draft_id, updated)
-    flash(f"匯入完成，共 {len(rows)} 筆資料；請核對條件後執行分析。", "success")
+    source_desc = "貼上批次匯入" if is_pasted else "匯入"
+    flash(f"{source_desc}完成，共 {len(rows)} 筆資料；請核對條件後執行分析。", "success")
     return redirect(url_for("workspace.draft_view", exp_id=exp_id, draft_id=draft_id, tab=2))
 
 

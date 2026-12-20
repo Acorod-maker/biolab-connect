@@ -70,6 +70,16 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
                 "options": ["系統扣除培養基空白", "儀器已預扣空白"],
                 "default": "系統扣除培養基空白",
             },
+            {
+                "name": "path_length_mode",
+                "label": "量測光徑／容器類型",
+                "type": "select",
+                "options": [
+                    "1 cm 標準比色管 (線性上限 ~0.8)",
+                    "96 孔盤 (~0.5 cm 光徑，線性上限 ~0.5)",
+                ],
+                "default": "1 cm 標準比色管 (線性上限 ~0.8)",
+            },
             {"name": "od_saturation_limit", "label": "高濁度線性上限警示值", "type": "number", "default": 0.8},
             {"name": "strain", "label": "菌種名稱", "type": "text", "default": "E. coli DH5alpha"},
             {"name": "medium", "label": "培養基與溫度", "type": "text", "default": "LB, 37°C"},
@@ -78,7 +88,7 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
     def get_comparability_keys(self) -> dict[str, list[str]]:
         return {
             "must_match": ["strain"],
-            "stratify_if_diff": ["medium", "time_unit"],
+            "stratify_if_diff": ["medium", "time_unit", "path_length_mode"],
             "required_info": ["strain", "medium"],
         }
 
@@ -111,6 +121,7 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
                 "exp_end_time": 180,
                 "time_unit": "min",
                 "blank_handling": "系統扣除培養基空白",
+                "path_length_mode": "1 cm 標準比色管 (線性上限 ~0.8)",
                 "od_saturation_limit": 0.8,
                 "strain": "E. coli DH5alpha",
                 "medium": "LB, 37°C",
@@ -126,9 +137,20 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
         end_t = float(cond.get("exp_end_time", 210.0) or 210.0)
         time_unit = str(cond.get("time_unit", "min"))
         blank_handling = str(cond.get("blank_handling", "系統扣除培養基空白"))
+        path_length_mode = str(cond.get("path_length_mode", "1 cm 標準比色管 (線性上限 ~0.8)"))
         od_sat = float(cond.get("od_saturation_limit", 0.8) or 0.8)
+        is_plate_mode = "96 孔盤" in path_length_mode
+        effective_od_sat = min(od_sat, 0.5) if is_plate_mode else od_sat
 
         flags: list[QualityFlag] = []
+        if is_plate_mode:
+            flags.append(
+                QualityFlag(
+                    code="PATH_LENGTH_PLATE_NOTE",
+                    severity="info",
+                    message=f"目前為 96 孔盤模式（光徑約 0.5 cm），已採用較保守之線性上限 {effective_od_sat:g}；不可直接與 1 cm 比色管 OD600 數值合併比較。",
+                )
+            )
 
         blanks = [r.value for r in rows if r.sample_role == "blank"]
         blank_mean = float(np.mean(blanks)) if (blanks and blank_handling == "系統扣除培養基空白") else 0.0
@@ -152,9 +174,19 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
                 quality_flags=[QualityFlag(code="INSUFFICIENT_TIMEPOINTS", severity="blocker", message="有效時間點少於 3 點，無法計算生長速率。")],
             )
 
-        samples_sorted = sorted(samples, key=lambda r: float(r.time_min or 0.0))
+        def _convert_time(row: ObservationRow) -> float:
+            raw_t = float(row.time_min or 0.0)
+            row_tunit = str(row.extra.get("time_unit", "")).strip().lower()
+            if time_unit == "hr" and row_tunit == "min":
+                return round(raw_t / 60.0, 4)
+            if time_unit == "min" and row_tunit == "hr":
+                return round(raw_t * 60.0, 4)
+            return raw_t
+
+        samples_sorted = sorted(samples, key=_convert_time)
         result_table: list[dict[str, Any]] = []
-        time_to_ln: dict[float, list[float]] = defaultdict(list)
+        time_to_ln_all: dict[float, list[float]] = defaultdict(list)
+        time_to_ln_clean: dict[float, list[float]] = defaultdict(list)
 
         valid_t: list[float] = []
         valid_ln: list[float] = []
@@ -166,9 +198,9 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
 
         for r in samples_sorted:
             bio_ids.add(r.biological_repeat_id)
-            t = float(r.time_min or 0.0)
+            t = _convert_time(r)
             dil = float(r.dilution_factor) if (r.dilution_factor is not None and r.dilution_factor > 0) else 1.0
-            undiluted_high = r.value > od_sat and dil <= 1.0
+            undiluted_high = r.value > effective_od_sat and dil <= 1.0
 
             if undiluted_high:
                 flags.append(
@@ -176,7 +208,7 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
                         code="HIGH_OD_UNDILUTED",
                         severity="warning",
                         sample_id=r.sample_id,
-                        message=f"時間點 {t:g} {time_unit}（{r.sample_id}）原始 OD={r.value:.3f} 超過線性上限 {od_sat} 且未稀釋，已保留並標記紅框，可能低估真實菌量。",
+                        message=f"時間點 {t:g} {time_unit}（{r.sample_id}）原始 OD={r.value:.3f} 超過線性上限 {effective_od_sat:g} 且未稀釋，已保留並標記紅框，自動擬合時不納入此飽和點。",
                     )
                 )
 
@@ -193,12 +225,13 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
                 )
             else:
                 ln_od = round(math.log(corr_od), 4)
-                time_to_ln[t].append(ln_od)
+                time_to_ln_all[t].append(ln_od)
                 if undiluted_high:
                     warn_t.append(t)
                     warn_ln.append(ln_od)
                     warn_text.append(f"{r.sample_id} (未稀釋高濁度)")
                 else:
+                    time_to_ln_clean[t].append(ln_od)
                     valid_t.append(t)
                     valid_ln.append(ln_od)
                     valid_text.append(f"{r.sample_id} (校正OD={corr_od:.3f})")
@@ -215,9 +248,10 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
                 }
             )
 
-        # Fit exponential phase on mean ln(OD) per time point
-        unique_t = sorted(time_to_ln.keys())
-        mean_ln = [float(np.mean(time_to_ln[t])) for t in unique_t]
+        # Fit exponential phase on mean ln(OD) per time point (exclude saturated undiluted points in auto mode)
+        fit_map = time_to_ln_clean if (len(time_to_ln_clean) >= 3 and "手動" not in phase_mode) else time_to_ln_all
+        unique_t = sorted(fit_map.keys())
+        mean_ln = [float(np.mean(fit_map[t])) for t in unique_t]
 
         fit_t = np.array(unique_t, dtype=float)
         fit_y = np.array(mean_ln, dtype=float)
@@ -236,8 +270,8 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
                     )
                 )
         else:
-            # Sliding window of size 3 (or 4 if enough points) to find max exponential slope
-            win = 4 if len(fit_t) >= 6 else min(3, len(fit_t))
+            # Sliding window of size 4 (or 3) skipping flat lag-phase start points
+            win = 4 if len(fit_t) >= 5 else min(3, len(fit_t))
             best_score = -1e9
             sel_t, sel_y = fit_t, fit_y
             for i in range(0, len(fit_t) - win + 1):
@@ -249,7 +283,11 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
                 ss_tot = float(np.sum((wy - np.mean(wy)) ** 2))
                 r2 = 1.0 - (ss_res / ss_tot) if ss_tot > 1e-12 else 0.0
                 if m > 0 and r2 >= 0.90:
-                    score = float(m) * r2
+                    first_dt = float(wt[1] - wt[0])
+                    first_slope = float(wy[1] - wy[0]) / first_dt if first_dt > 1e-9 else float(m)
+                    lag_penalty = 0.65 if first_slope < 0.7 * float(m) else 1.0
+                    # Prefer steeper exponential windows with high linearity and later (post-lag) alignment on exact ties
+                    score = float(m) * (r2 ** 3) * lag_penalty + i * 1e-6
                     if score > best_score:
                         best_score = score
                         sel_t, sel_y = wt, wy

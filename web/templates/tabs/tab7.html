@@ -13,6 +13,7 @@
     {% if summary and summary.result_table %}<a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='results-csv') }}">匯出分析結果 CSV ↓</a>{% else %}<button class="btn btn-outline" type="button" disabled>匯出分析結果 CSV ↓</button>{% endif %}
     <a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='xlsx') }}">匯出完整 Excel 報告 ↓</a>
     <a class="btn btn-outline report-download" href="{{ url_for('workspace.export_run', exp_id=plugin.exp_id, run_id=meta.run_id, kind='html') }}">匯出圖文 HTML 報告 ↓</a>
+    <a class="btn btn-outline" href="/compare?run_a={{ meta.run_id | urlencode }}">與其他組別比對可比較性 ↗</a>
   </div>
   <details class="ui-fold">
     <summary>展開匯出格式說明</summary>
@@ -30,26 +31,26 @@
   {% if comparison %}
   <div class="section-rule"></div><h3>與前一版本的差異</h3>
   {% if comparison.multi_factor_warning %}<div class="notice notice-warning">{{ comparison.multi_factor_warning }}</div>{% endif %}
-  <details class="ui-fold">
+  <details class="ui-fold" open>
     <summary>展開完整差異比較</summary>
     <p>實驗方法：{{ comparison.method.old }} → {{ comparison.method.new }}</p>
-    <div class="table-wrap"><table class="data-table"><thead><tr><th>條件</th><th>變化</th><th>前一版本</th><th>目前版本</th></tr></thead><tbody>{% for c in comparison.conditions %}<tr><td>{{ c.field }}</td><td>{{ {'added':'新增','removed':'移除','changed':'變更','unchanged':'不變'}[c.status] }}</td><td>{{ c.old if c.old_present else '無' }}</td><td>{{ c.new if c.new_present else '無' }}</td></tr>{% endfor %}</tbody></table></div>
+    <div class="table-wrap"><table class="data-table"><thead><tr><th>條件</th><th>變化</th><th>前一版本</th><th>目前版本</th></tr></thead><tbody>{% for c in comparison.conditions %}{% set clabel = field_labels.get(c.field, c.field) %}<tr><td>{{ clabel }}{% if clabel != c.field %} <code class="muted">{{ c.field }}</code>{% endif %}</td><td>{{ {'added':'新增','removed':'移除','changed':'變更','unchanged':'不變'}[c.status] }}</td><td>{{ c.old if c.old_present else '無' }}</td><td>{{ c.new if c.new_present else '無' }}</td></tr>{% endfor %}</tbody></table></div>
     {% if comparison.observation_changes %}<p>原始數據：新增 {{ comparison.observation_changes.added|length }} 筆、移除 {{ comparison.observation_changes.removed|length }} 筆、未變動 {{ comparison.observation_changes.unchanged_count }} 筆。</p>{% endif %}
-    {% if comparison.metrics %}<h4>數值比較</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>指標</th><th>前一版本</th><th>目前版本</th><th>差異</th><th>說明</th></tr></thead><tbody>{% for key, m in comparison.metrics.items() %}<tr><td>{{ key }}</td><td>{{ m.old }}</td><td>{{ m.new }}</td><td>{{ m.difference if m.difference is not none else '不比較' }} {{ m.unit or '' }}</td><td>{{ m.reason or '數值差異' }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+    {% if comparison.metrics %}<h4>數值比較</h4><div class="table-wrap"><table class="data-table"><thead><tr><th>指標</th><th>前一版本</th><th>目前版本</th><th>差異</th><th>說明</th></tr></thead><tbody>{% for key, m in comparison.metrics.items() %}{% set mlabel = field_labels.get(key, key) %}<tr><td>{{ mlabel }}{% if mlabel != key %} <code class="muted">{{ key }}</code>{% endif %}</td><td>{{ m.old }}</td><td>{{ m.new }}</td><td>{{ m.difference if m.difference is not none else '不比較' }} {{ m.unit or '' }}</td><td>{{ m.reason or '數值差異' }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
     <details><summary>重做原因與過程紀錄</summary>
       {% if comparison.change_reasons %}<ul>{% for event in comparison.change_reasons %}<li>{{ event.get('time', '') }} {{ event.get('note', '') }}</li>{% endfor %}</ul>{% else %}<p class="muted">未填寫重做原因。</p>{% endif %}
       <p>過程紀錄：新增 {{ comparison.operation_events.added|length }} 筆、移除 {{ comparison.operation_events.removed|length }} 筆。</p>
     </details>
     {% if comparison.quality %}<details><summary>品質檢查與缺漏欄位變化</summary>
       <p>狀態：{{ comparison.quality.old_status }} → {{ comparison.quality.new_status }}</p>
-      <p>新增提醒：{% for flag in comparison.quality.added_flags %}{{ flag.code }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}；已消除提醒：{% for flag in comparison.quality.resolved_flags %}{{ flag.code }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}。</p>
-      <p>新增缺漏欄位：{{ comparison.quality.added_missing_fields|join('、') or '無' }}；已補齊欄位：{{ comparison.quality.resolved_missing_fields|join('、') or '無' }}。</p>
+      <p>新增提醒：{% for flag in comparison.quality.added_flags %}{{ flag_labels.get(flag.code, flag.code) }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}；已消除提醒：{% for flag in comparison.quality.resolved_flags %}{{ flag_labels.get(flag.code, flag.code) }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}。</p>
+      <p>新增缺漏欄位：{% for f in comparison.quality.added_missing_fields %}{{ field_labels.get(f, f) }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}；已補齊欄位：{% for f in comparison.quality.resolved_missing_fields %}{{ field_labels.get(f, f) }}{% if not loop.last %}、{% endif %}{% else %}無{% endfor %}。</p>
     </details>{% endif %}
   </details>
   {% endif %}
   <div class="section-rule"></div><div class="subheading"><div><h3>歷史版本</h3></div><span class="section-meta">共 {{ history|length }} 筆</span></div>
   {% if history %}
-  <details class="ui-fold">
+  <details class="ui-fold" open>
     <summary>展開歷史版本紀錄（共 {{ history|length }} 筆）</summary>
     <div class="table-wrap"><table class="data-table"><thead><tr><th>版本編號</th><th>組別</th><th>建立時間</th><th>資料來源</th><th></th></tr></thead><tbody>{% for item in history %}{% set record = item.meta %}<tr><td><code>{{ record.run_id }}</code></td><td>{{ record.group_id }}</td><td>{{ record.created_at or '未記錄' }}</td><td>{% if not record.is_synthetic_demo %}使用者資料{% elif record.run_id.startswith('DEMO') %}教學示範{% elif item.has_source_file %}{{ '示範資料重做' if record.parent_run_id else '匯入的示範資料' }}{% else %}示範重做{% endif %}</td><td><a class="text-link" href="{{ url_for('workspace.run_view', exp_id=plugin.exp_id, run_id=record.run_id) }}">開啟 →</a></td></tr>{% endfor %}</tbody></table></div>
   </details>
