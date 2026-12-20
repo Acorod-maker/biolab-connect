@@ -18,8 +18,16 @@ class TestExp04Elisa(unittest.TestCase):
         self.assertEqual(summary.status, "ok")
         self.assertGreater(summary.metrics["r_squared"], 0.98)
         self.assertTrue(summary.metrics["has_plate_heatmap"])
-        trace_types = [t.get("type", "scatter") for t in summary.plotly_payload["traces"]]
-        self.assertIn("heatmap", trace_types)
+        figures = summary.plotly_payload.get("figures", [])
+        heatmap_types = [
+            t.get("type", "scatter")
+            for fig in figures
+            for t in fig.get("traces", [])
+        ]
+        self.assertIn("heatmap", heatmap_types)
+        # Main 4PL figure stays pure scatter/line (no categorical heatmap mixed on log-X axis)
+        main_trace_types = [t.get("type", "scatter") for t in summary.plotly_payload["traces"]]
+        self.assertNotIn("heatmap", main_trace_types)
 
         # Out-of-range sample (UNK-High) must NOT be extrapolated
         high_row = next(r for r in summary.result_table if r["sample_id"] == "UNK-High")
@@ -39,8 +47,12 @@ class TestExp04Elisa(unittest.TestCase):
         ]
         summary = self.plugin.analyze(no_well_rows, meta)
         self.assertFalse(summary.metrics["has_plate_heatmap"])
-        trace_types = [t.get("type", "scatter") for t in summary.plotly_payload["traces"]]
-        self.assertNotIn("heatmap", trace_types)
+        all_types = [t.get("type", "scatter") for t in summary.plotly_payload["traces"]] + [
+            t.get("type", "scatter")
+            for fig in summary.plotly_payload.get("figures", [])
+            for t in fig.get("traces", [])
+        ]
+        self.assertNotIn("heatmap", all_types)
 
     def test_competitive_elisa_and_missing_dilution(self) -> None:
         rows = [

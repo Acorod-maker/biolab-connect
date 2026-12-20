@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from flask import Blueprint, render_template
+from flask import Blueprint, Response, render_template
 
 from experiments.registry import get_experiment, list_all_experiments
 from web.db import get_run, list_recent_runs
@@ -12,6 +12,19 @@ from web.routes_workspace import _csrf, _database_error
 
 bp_home = Blueprint("home", __name__)
 bp_home.register_error_handler(sqlite3.Error, _database_error)
+
+_FAVICON_SVG = (
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>"
+    "<rect width='32' height='32' rx='7' fill='#087c73'/>"
+    "<text x='7' y='23' font-family='system-ui,sans-serif' font-size='18' font-weight='800' fill='#fff'>B</text>"
+    "<text x='20' y='14' font-family='system-ui,sans-serif' font-size='11' font-weight='800' fill='#fff'>+</text>"
+    "</svg>"
+)
+
+
+@bp_home.get("/favicon.ico")
+def favicon():
+    return Response(_FAVICON_SVG, mimetype="image/svg+xml")
 
 
 @bp_home.get("/")

@@ -110,15 +110,23 @@ def _plots(
     axis = {"title": f"標準或樣本濃度（{label}）"}
     return {
         "traces": traces,
-        "layout": {"title": "Bradford 標準曲線（全部標準點）", "xaxis": axis,
-                   "yaxis": {"title": f"原始量測訊號（{standards[0][1].unit}）"}},
+        "layout": {
+            "title": "Bradford 標準曲線（全部標準點）",
+            "xaxis": {**axis, "automargin": True},
+            "yaxis": {"title": f"原始量測訊號（{standards[0][1].unit}）", "automargin": True},
+            "margin": {"l": 82, "r": 24, "t": 50, "b": 56},
+        },
         "figures": [{
             "title": "殘差圖",
             "traces": residual_traces,
-            "layout": {"title": "標準點殘差（觀測值－擬合值）", "xaxis": axis,
-                       "yaxis": {"title": f"殘差（{standards[0][1].unit}）"},
-                       "shapes": [{"type": "line", "x0": endpoints[0], "x1": endpoints[1],
-                                   "y0": 0, "y1": 0, "line": {"dash": "dash", "color": "#555"}}]},
+            "layout": {
+                "title": "標準點殘差（觀測值－擬合值）",
+                "xaxis": {**axis, "automargin": True},
+                "yaxis": {"title": f"殘差（{standards[0][1].unit}）", "automargin": True},
+                "margin": {"l": 92, "r": 24, "t": 50, "b": 56},
+                "shapes": [{"type": "line", "x0": endpoints[0], "x1": endpoints[1],
+                            "y0": 0, "y1": 0, "line": {"dash": "dash", "color": "#555"}}],
+            },
         }],
     }
 

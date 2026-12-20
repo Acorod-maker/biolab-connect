@@ -64,18 +64,26 @@ def assistant_interact():
 
     clean_draft_id = str(draft_id).strip() if draft_id else None
     summary = _resolve_summary(plugin, str(run_id) if run_id else None, draft_id=clean_draft_id)
-    safe_history = answered_history if isinstance(answered_history, list) else []
+    safe_history = [
+        {"question_id": str(item.get("question_id", ""))[:40], "answer": str(item.get("answer", ""))[:20]}
+        for item in (answered_history if isinstance(answered_history, list) else [])[:20]
+        if isinstance(item, dict)
+    ]
+    from core.ai_assistant.engine import sanitize_user_message
+
+    safe_user_message = sanitize_user_message(str(user_message)) if user_message else None
+    safe_selected_answer = str(selected_answer).strip()[:20] if selected_answer else None
 
     resp = build_assistant_response(
         summary=summary,
         diagnostic_rules=plugin.get_diagnostic_rules(),
-        selected_answer=str(selected_answer) if selected_answer else None,
-        user_message=str(user_message) if user_message else None,
-        current_question_id=str(current_question_id) if current_question_id else None,
+        selected_answer=safe_selected_answer,
+        user_message=safe_user_message,
+        current_question_id=str(current_question_id).strip()[:40] if current_question_id else None,
         answered_history=safe_history,
     )
     resp_dict = resp.to_dict()
-    if clean_draft_id and (selected_answer or user_message):
+    if clean_draft_id and (safe_selected_answer or safe_user_message):
         try:
             from web.routes_workspace import append_draft_ai_history
 
@@ -84,8 +92,8 @@ def assistant_interact():
                 clean_draft_id,
                 {
                     "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                    "kind": "guided" if selected_answer else "chat",
-                    "prompt": f"排錯回答：{selected_answer}" if selected_answer else str(user_message),
+                    "kind": "guided" if safe_selected_answer else "chat",
+                    "prompt": f"排錯回答：{safe_selected_answer}" if safe_selected_answer else str(safe_user_message),
                     "reply": resp_dict.get("chat_reply", ""),
                     "mode_badge": resp_dict.get("mode_badge", ""),
                 },

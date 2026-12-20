@@ -2,7 +2,7 @@
   <div class="content-heading"><div><p class="eyebrow">步驟 05</p><h2>品質與差異</h2><p>檢視數據異常提醒與缺少的欄位，異常點會保留並標記。</p></div></div>
   {% if summary %}
     <h3>數據檢查結果</h3>
-    {% if summary.quality_flags %}<div class="flag-list">{% for flag in summary.quality_flags %}<div class="flag flag-{{ flag.severity }}"><span class="severity-label">{{ {'info':'提醒', 'warning':'注意', 'blocker':'需修正'}.get(flag.severity, flag.severity) }}</span><div><strong>{{ flag_labels.get(flag.code, flag.code) }}</strong> <code class="muted">{{ flag.code }}</code><p>{{ flag.message }}</p>{% if flag.sample_id %}<button class="link-button sample-lookup" type="button" data-sample="{{ flag.sample_id }}">查看樣本 {{ flag.sample_id }} 的原始數據 →</button>{% endif %}</div></div>{% endfor %}</div>
+    {% if summary.quality_flags %}<div class="flag-list">{% for flag in summary.quality_flags %}{% set label = flag_labels.get(flag.code, flag.code) %}<div class="flag flag-{{ flag.severity }}"><span class="severity-label">{{ {'info':'提醒', 'warning':'注意', 'blocker':'需修正'}.get(flag.severity, flag.severity) }}</span><div><strong>{{ label }}</strong>{% if label != flag.code %} <code class="muted">{{ flag.code }}</code>{% endif %}<p>{{ flag.message }}</p>{% if flag.sample_id %}<button class="link-button sample-lookup" type="button" data-sample="{{ flag.sample_id }}">查看樣本 {{ flag.sample_id }} 的原始數據 →</button>{% endif %}</div></div>{% endfor %}</div>
     {% else %}<div class="empty-state compact-empty">目前沒有異常提醒。</div>{% endif %}
     <div class="section-rule"></div><h3>缺少的欄位</h3>
     {% if summary.missing_fields %}

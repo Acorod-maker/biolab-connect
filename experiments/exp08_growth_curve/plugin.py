@@ -310,6 +310,17 @@ class Exp08GrowthCurvePlugin(BaseExperimentPlugin):
                 "r_squared": r_squared,
                 "exp_window": [float(sel_t[0]), float(sel_t[-1])],
                 "biological_n": len(bio_ids),
+                "display_spec": {
+                    "version": 1,
+                    "metrics": {
+                        "growth_rate_mu": {"label": "比生長速率 μ", "precision": 5},
+                        "doubling_time": {"label": "倍增時間 (td)", "unit_from": "time_unit", "precision": 2},
+                        "r_squared": {"label": "指數期線性 R²", "precision": 4},
+                        "biological_n": {"label": "獨立培養瓶數 (n)", "precision": 0},
+                        "time_unit": {"label": "時間單位", "group": "detail"},
+                        "exp_window": {"label": "指數生長期時間區間", "group": "detail"},
+                    },
+                },
             },
             result_table=result_table,
             plotly_payload={

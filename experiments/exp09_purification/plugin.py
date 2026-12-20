@@ -275,6 +275,16 @@ class Exp09PurificationPlugin(BaseExperimentPlugin):
                 "final_yield_pct": final_step["回收率 (%)"],
                 "final_specific_activity": final_step["比活性 (U/mg)"],
                 "step_count": len(result_table),
+                "display_spec": {
+                    "version": 1,
+                    "metrics": {
+                        "baseline_step": {"label": "基準純化步驟"},
+                        "final_purification_fold": {"label": "最終純化倍數", "unit": "x", "precision": 2},
+                        "final_yield_pct": {"label": "總活性回收率", "unit": "%", "precision": 1},
+                        "final_specific_activity": {"label": "最終比活性", "unit": "U/mg", "precision": 2},
+                        "step_count": {"label": "純化步驟數", "precision": 0},
+                    },
+                },
             },
             result_table=result_table,
             plotly_payload={"traces": traces, "layout": layout},
